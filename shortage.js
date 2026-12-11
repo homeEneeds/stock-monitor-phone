@@ -80,7 +80,7 @@ function draw(el) {
       <span class="num-badge">${i + 1}</span>
       <div class="main">
         <a class="nm" href="#/item/${r.code}">${esc(r.name)}</a>
-        <div class="meta">${chip(r.status)} الموجود الآن: ${stores.map((st) => `${esc(st.name)} <b>${fmt(r.stores[st.code] || 0)}</b>`).join(" · ")}${r.reorder_qty ? ` · المقترح <b>${fmt(r.reorder_qty)}</b>` : ""}</div>
+        <div class="meta">${chip(r.status)} الموجود الآن: ${stores.map((st) => `${esc(st.name)} <b>${fmt(r.stores[st.code] || 0)}</b>`).join(" · ")}${r.reorder_qty ? ` · المقترح <b>${fmt(r.reorder_qty)}</b>` : ""}${r.sale_price ? ` · سعر البيع <b>${fmt(r.sale_price)}</b>` : ""}</div>
       </div>
       <div class="sflds">
         <label class="sf sf-sup"><span>المورد</span>${supSelect(s)}</label>
@@ -140,8 +140,8 @@ function render(el) {
     window.open(`https://wa.me/${waPhone(sup.phone)}?text=${encodeURIComponent(asText())}`, "_blank");
   };
   el.querySelector("#print").onclick = () => window.print();
-  el.querySelector("#xlsx").onclick = () => exportXlsx(`النواقص${filterTitle()}`, ["#", "المادة", "الكمية", "ملاحظة", "المورد", "الموجود الآن"],
-    entries().map(({ s, r }, i) => [i + 1, r.name, s.qty ?? "", s.note, s.supplier_id == null ? "" : supplierName(s.supplier_id), r.total]));
+  el.querySelector("#xlsx").onclick = () => exportXlsx(`النواقص${filterTitle()}`, ["#", "المادة", "الكمية", "ملاحظة", "المورد", "الموجود الآن", "سعر البيع"],
+    entries().map(({ s, r }, i) => [i + 1, r.name, s.qty ?? "", s.note, s.supplier_id == null ? "" : supplierName(s.supplier_id), r.total, r.sale_price ?? ""]));
   el.querySelector("#clear").onclick = async () => {
     if (!state.shortage.size || !confirm(`مسح كل المواد (${state.shortage.size}) من قائمة النواقص؟`)) return;
     await api("/api/shortage", { method: "DELETE" });

@@ -22,11 +22,11 @@ function table(el) {
   el.querySelector("#k-low").textContent = fmt(n("low"));
   el.querySelector("#k-qty").textContent = fmt(rows.reduce((a, r) => a + (r.reorder_qty || 0), 0));
   el.querySelector(".tablewrap").innerHTML = rows.length ? `<table><thead><tr>
-      <th>المادة</th><th>الحالة</th>${stores.map((s) => `<th>${esc(s.name)}</th>`).join("")}<th>الإجمالي</th>
+      <th>المادة</th><th>الحالة</th>${stores.map((s) => `<th>${esc(s.name)}</th>`).join("")}<th>الإجمالي</th><th>سعر البيع</th>
       <th>بيع يومي</th><th>تكفي (يوم)</th><th>الكمية المقترحة</th><th>ملاحظة</th></tr></thead><tbody>
     ${rows.map((r) => `<tr><td class="name"><a href="#/item/${r.code}">${esc(r.name)}</a><div class="sub">${r.code}</div></td>
       <td>${chip(r.status)}</td>${stores.map((s) => numCell(r.stores[s.code] || 0)).join("")}
-      <td class="num"><b>${fmt(r.total)}</b></td>${numCell(r.daily_rate)}
+      <td class="num"><b>${fmt(r.total)}</b></td><td class="num">${r.sale_price ? fmt(r.sale_price) : "—"}</td>${numCell(r.daily_rate)}
       <td class="num">${r.days_left === null ? "—" : fmt(r.days_left)}</td>
       <td class="num"><b style="font-size:15px">${fmt(r.reorder_qty)}</b></td>
       <td class="hint">${r.transfer_hint ? icon("moves", 14) + " " + esc(r.transfer_hint) : ""}</td></tr>`).join("")}</tbody></table>`
@@ -64,8 +64,8 @@ function render(el) {
   el.querySelector("#low").onchange = () => table(el);
   el.querySelector("#print").onclick = () => window.print();
   el.querySelector("#export").onclick = () => exportXlsx("قائمة طلب",
-    ["رقم", "المادة", "الحالة", ...state.data.stores.map((s) => s.name), "الإجمالي", "بيع يومي", "تكفي (يوم)", "الكمية المقترحة", "ملاحظة"],
-    el._rows.map((r) => [r.code, r.name, STATUS[r.status].label, ...state.data.stores.map((s) => r.stores[s.code] || 0), r.total, r.daily_rate, r.days_left ?? "", r.reorder_qty, r.transfer_hint || ""]));
+    ["رقم", "المادة", "الحالة", ...state.data.stores.map((s) => s.name), "الإجمالي", "سعر البيع", "بيع يومي", "تكفي (يوم)", "الكمية المقترحة", "ملاحظة"],
+    el._rows.map((r) => [r.code, r.name, STATUS[r.status].label, ...state.data.stores.map((s) => r.stores[s.code] || 0), r.total, r.sale_price ?? "", r.daily_rate, r.days_left ?? "", r.reorder_qty, r.transfer_hint || ""]));
   table(el);
 }
 
