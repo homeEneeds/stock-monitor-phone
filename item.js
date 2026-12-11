@@ -62,7 +62,7 @@ function header(el, r) {
   el.querySelector("#kpis").innerHTML =
     stores.map((s) => { const q = r.stores[s.code] || 0; return k(esc(s.name), fmt(q), q < 0 ? "c-negative" : ""); }).join("")
     + k("الإجمالي", `${r.abnormal ? icon("alert", 22) + " " : ""}${fmt(r.total)}`, r.abnormal ? "c-negative" : "", r.units_text ? `<span class="kpi-s">${esc(r.units_text)}</span>` : "")
-    + k("سعر البيع", r.sale_price ? fmt(r.sale_price) : "—", "", `<span class="kpi-s">لكل ${esc(r.base_unit || "قطعة")}</span>`)
+    + k("سعر البيع", r.sale_price ? fmt(r.sale_price) : "—", "kpi-sale", `<span class="kpi-s">لكل ${esc(r.base_unit || "قطعة")}</span>`)
     + k("مباع 30 يوم", fmt(r.sold_30))
     + k("تكفي", r.days_left === null ? "—" : `${fmt(r.days_left)} <small>يوم</small>`)
     + `<div class="win kpi kpi-dates"><span class="kpi-l">آخر بيع / شراء</span><span class="kpi-d fnum">${fmtDate(r.last_sale)} / ${fmtDate(r.last_purchase)}</span></div>`;

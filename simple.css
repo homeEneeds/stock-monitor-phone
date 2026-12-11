@@ -521,3 +521,13 @@ td.num { font-family: var(--font-num); font-weight: 400; }
 body { font-weight: 500; -webkit-font-smoothing: antialiased; }
 .sub, .meta, .meta2, .ph-sub, .kpi-l, .shelf-qty, .shelf-count .u, .it .qty .u { font-weight: 500; }
 .win-head h2, .win-head h3, .win-title { font-size: var(--fs-15); }
+
+/* settings: phone users */
+.phone-win { grid-column: 1 / -1; }
+.phone-list { display: flex; flex-direction: column; gap: var(--s-3); margin-bottom: var(--s-4); }
+.phone-user { border: 2px solid var(--rule-strong); padding: var(--s-3) var(--s-4); background: var(--surface); }
+.phone-user.new { border-style: dashed; }
+.pu-head { display: flex; align-items: baseline; gap: var(--s-3); flex-wrap: wrap; margin-bottom: var(--s-2); }
+.pu-name { font-family: var(--font-num); font-size: var(--fs-18); }
+.pu-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 var(--s-4); }
+.phone-user .form-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }

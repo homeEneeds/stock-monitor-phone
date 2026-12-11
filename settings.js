@@ -78,6 +78,10 @@ async function page(el, pinSet) {
         <div class="win-head">${icon("settings", 16)}<h2 id="h-stock">إعدادات المخزون</h2></div>
         <div class="win-body"><form id="sf"></form></div>
       </section>
+      <section class="win phone-win" aria-labelledby="h-phone">
+        <div class="win-head">${icon("user", 16)}<h2 id="h-phone">مستخدمو الهاتف</h2><span class="win-count" id="phone-count">…</span></div>
+        <div class="win-body" id="phone-users"><div class="sub">جارِ التحميل…</div></div>
+      </section>
       <section class="win" aria-labelledby="h-rlock">
         <div class="win-head">${icon("lock", 16)}<h2 id="h-rlock">قفل التقارير</h2></div>
         <div class="win-body"><form id="rlk"></form></div>
@@ -101,6 +105,7 @@ async function page(el, pinSet) {
   settingsForm(el);
   pinForm(el, pinSet);
   reportLockForm(el);
+  phoneUsers(el);
 }
 
 // ---------- report lock: which reports need the report password, and the password itself ----------
@@ -189,6 +194,76 @@ async function drawSuppliers(el) {
       drawSuppliers(el);
       add.elements.name.focus();
     } catch (err) { toast(err.message); }
+  };
+}
+
+// ---------- phone users: who may sign in on the phone page, and which reports each one sees ----------
+async function phoneUsers(el) {
+  const box = el.querySelector("#phone-users");
+  let data;
+  try { data = await getJSON("/api/phone-users"); }
+  catch (err) {
+    if (/رمز/.test(err.message)) return authError(el, err);
+    box.innerHTML = `<div class="card-note n-hint">${icon("info", 18)}<span>${esc(err.message)}</span></div>`;
+    el.querySelector("#phone-count").textContent = "—";
+    return;
+  }
+  const R = data.reports;
+  const ticks = (name, on) => `<fieldset class="report-locks"><legend class="sr-only">التقارير الظاهرة</legend>${Object.entries(R).map(([k, l]) =>
+    `<label class="check"><input type="checkbox" name="${name}" value="${k}" ${on.includes(k) ? "checked" : ""}> ${esc(l)}</label>`).join("")}</fieldset>`;
+  el.querySelector("#phone-count").textContent = data.users.length;
+  box.innerHTML = `
+    <p class="sub">كل مستخدم يدخل صفحة الهاتف باسمه وكلمة سره، ويرى التقارير المؤشَّرة له فقط. المنع في قاعدة البيانات نفسها، وليس إخفاءً للشاشة فقط.</p>
+    <div class="phone-list">${data.users.map((u) => `
+      <form class="phone-user" data-id="${u.id}" data-username="${esc(u.username)}">
+        <div class="pu-head"><b class="pu-name" dir="ltr">${esc(u.username)}</b>
+          <span class="sub">${u.last_sign_in ? "آخر دخول " + esc(u.last_sign_in.slice(0, 10).split("-").reverse().join("/")) : "لم يدخل بعد"}</span></div>
+        ${ticks("rep", u.reports)}
+        <div class="form-actions">
+          <button class="primary" type="submit">حفظ التقارير</button>
+          <button type="button" class="secondary" data-pass>تغيير كلمة السر</button>
+          ${u.username.includes("@") ? "" : `<button type="button" class="danger icon-btn" data-del title="حذف المستخدم" aria-label="حذف المستخدم ${esc(u.username)}">${icon("trash", 18)}</button>`}
+        </div>
+      </form>`).join("") || `<div class="empty small">لا يوجد مستخدمون بعد</div>`}</div>
+    <form id="pu-new" class="phone-user new">
+      <div class="pu-head"><b>مستخدم جديد</b></div>
+      <div class="pu-fields">
+        <div class="f"><label for="pu-name">اسم المستخدم</label><input id="pu-name" name="username" dir="ltr" autocomplete="off" required maxlength="30" aria-describedby="pu-name-hint">
+          <div class="sub" id="pu-name-hint">حروف إنجليزية صغيرة وأرقام، مثل ahmad أو shop2</div></div>
+        <div class="f"><label for="pu-pass">كلمة السر</label><input id="pu-pass" name="password" type="password" autocomplete="new-password" required minlength="6"></div>
+      </div>
+      ${ticks("rep", ["home"])}
+      <div class="form-actions"><button class="primary" type="submit">${icon("plus", 18)}<span>إضافة المستخدم</span></button><span id="pu-msg" role="status"></span></div>
+    </form>`;
+  const picked = (f) => [...f.querySelectorAll('input[name="rep"]:checked')].map((x) => x.value);
+  const fail = (err) => { if (/رمز/.test(err.message)) authError(el, err); else toast(err.message); };
+  box.querySelectorAll("form.phone-user[data-id]").forEach((f) => {
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      try { await api(`/api/phone-users/${f.dataset.id}/reports`, { method: "PUT", body: { username: f.dataset.username, reports: picked(f) } }); toast(`حُفظت تقارير ${f.dataset.username}`); }
+      catch (err) { fail(err); }
+    };
+    f.querySelector("[data-pass]").onclick = async () => {
+      const pw = prompt(`كلمة السر الجديدة لـ ${f.dataset.username} (6 أحرف على الأقل):`);
+      if (!pw) return;
+      try { await api(`/api/phone-users/${f.dataset.id}/password`, { method: "PUT", body: { password: pw } }); toast("تم تغيير كلمة السر"); }
+      catch (err) { fail(err); }
+    };
+    if (f.querySelector("[data-del]")) f.querySelector("[data-del]").onclick = async () => {   // the owner's e-mail account cannot be deleted here
+      if (!confirm(`حذف المستخدم «${f.dataset.username}»؟ لن يستطيع الدخول إلى صفحة الهاتف بعدها.`)) return;
+      try { await api(`/api/phone-users/${f.dataset.id}`, { method: "DELETE" }); toast("حُذف المستخدم"); phoneUsers(el); }
+      catch (err) { fail(err); }
+    };
+  });
+  const nf = box.querySelector("#pu-new");
+  nf.onsubmit = async (e) => {
+    e.preventDefault();
+    const msg = nf.querySelector("#pu-msg");
+    try {
+      await api("/api/phone-users", { method: "POST", body: { username: nf.elements.username.value.trim().toLowerCase(), password: nf.elements.password.value, reports: picked(nf) } });
+      toast("أُضيف المستخدم");
+      phoneUsers(el);
+    } catch (err) { if (/رمز/.test(err.message)) authError(el, err); else msg.innerHTML = `<span class="neg">${esc(err.message)}</span>`; }
   };
 }
 

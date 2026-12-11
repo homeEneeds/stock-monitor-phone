@@ -7,6 +7,9 @@
   const NOT_HERE = "هذه الشاشة غير متاحة في نسخة الهاتف — افتحها من كمبيوتر المحل.";
   const realFetch = window.fetch.bind(window);
   let snap = null, snapAt = 0;
+  // screens each phone user may open (set on the shop PC: الإعدادات -> مستخدمو الهاتف); the database enforces it too
+  const ROUTES = { home: ["home", "store", "item"], shortage: ["shortage"], overview: ["overview"], items: ["items"], soon: ["soon"], costs: ["costs"] };
+  let allowed = null;   // list of report names, once loaded
 
   const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
   const session = () => { try { return JSON.parse(localStorage.getItem(SKEY) || "null"); } catch { return null; } };
@@ -29,6 +32,36 @@
     }
     return s.access_token;
   }
+
+  async function loadAccess() {
+    const t = await token();
+    if (!t) return null;
+    const r = await realFetch(`${C.url}/rest/v1/phone_access?select=reports`, { headers: { apikey: C.anonKey, Authorization: `Bearer ${t}` } });
+    if (!r.ok) return [];
+    const rows = await r.json();
+    allowed = rows[0]?.reports || [];
+    applyAccess();
+    return allowed;
+  }
+  const routeOf = () => (location.hash.slice(2).split(/[/?]/)[0] || "home");
+  function routeAllowed(route) {
+    if (!allowed) return true;
+    if (route === "item") return allowed.length > 0;
+    return allowed.some((rep) => (ROUTES[rep] || []).includes(route));
+  }
+  function applyAccess() {
+    let st = document.getElementById("cloud-access");
+    if (!st) { st = document.createElement("style"); st.id = "cloud-access"; document.head.append(st); }
+    const hidden = Object.keys(ROUTES).filter((rep) => !allowed.includes(rep));
+    st.textContent = hidden.map((rep) => `a[data-route="${rep}"]`).join(",") + (hidden.length ? "{display:none!important}" : "")
+      + (allowed.includes("shortage") ? "" : "#short-count,#short-count-m{display:none!important}");
+    if (!allowed.length) {
+      document.getElementById("view").innerHTML = `<div class="empty">لا توجد تقارير مسموحة لهذا المستخدم — اطلبها من صاحب المحل.</div>`;
+      return;
+    }
+    if (!routeAllowed(routeOf())) location.hash = "#/" + (allowed[0] === "home" ? "home" : allowed[0]);
+  }
+  window.addEventListener("hashchange", () => { if (allowed && !routeAllowed(routeOf())) location.hash = "#/" + (allowed[0] || "home"); });
 
   async function loadSnapshot(force) {
     if (!force && snap && Date.now() - snapAt < 20000) return snap;
@@ -76,7 +109,7 @@
     box.innerHTML = `<form class="win lockbox" style="margin:12vh auto;max-width:360px">
         <div class="win-head"><h2>مراقب المخازن — الهاتف</h2></div>
         <div class="win-body" style="display:flex;flex-direction:column;gap:12px">
-          <div class="f"><label for="cl-email">البريد</label><input id="cl-email" type="email" autocomplete="username" dir="ltr" required></div>
+          <div class="f"><label for="cl-email">اسم المستخدم</label><input id="cl-email" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" dir="ltr" required></div>
           <div class="f"><label for="cl-pass">كلمة السر</label><input id="cl-pass" type="password" autocomplete="current-password" required></div>
           <button class="primary" type="submit">دخول</button>
           <div id="cl-msg" class="neg" role="alert"></div>
@@ -85,7 +118,8 @@
     document.body.append(box);
     box.querySelector("form").onsubmit = async (e) => {
       e.preventDefault();
-      try { await auth("password", { email: box.querySelector("#cl-email").value.trim(), password: box.querySelector("#cl-pass").value }); location.reload(); }
+      const name = box.querySelector("#cl-email").value.trim().toLowerCase();
+      try { await auth("password", { email: name.includes("@") ? name : `${name}@stock-monitor.local`, password: box.querySelector("#cl-pass").value }); location.reload(); }
       catch (err) { box.querySelector("#cl-msg").textContent = err.message; }
     };
     box.querySelector("#cl-email").focus();
@@ -98,9 +132,12 @@
       bar = document.createElement("div");
       bar.id = "cloud-bar";
       bar.setAttribute("role", "status");
-      bar.style.cssText = "font-size:13px;font-weight:600;padding:6px 12px;background:var(--ink,#2a2119);color:var(--on-ink,#f3ece1);text-align:center";
+      bar.style.cssText = "font-size:13px;font-weight:600;padding:6px 12px;background:var(--ink,#2a2119);color:var(--on-ink,#f3ece1);display:flex;gap:10px;align-items:center;justify-content:space-between";
       document.getElementById("view")?.before(bar);
     }
+    bar.innerHTML = `<span id="cloud-age" style="min-width:0;flex:1;text-align:start"></span><button type="button" id="cloud-out" style="min-height:32px;padding:0 10px;font-size:12px;box-shadow:none">خروج</button>`;
+    bar.querySelector("#cloud-out").onclick = () => window.__cloudLogout();
+    bar = bar.querySelector("#cloud-age");
     const at = snap?.meta?.at || snap?.items?.at;
     if (!at) { bar.textContent = "لم تصل بيانات من كمبيوتر المحل بعد"; return; }
     const min = Math.round((Date.now() - new Date(at).getTime()) / 60000);
@@ -108,6 +145,7 @@
     bar.textContent = `نسخة الهاتف للاطلاع — آخر اتصال من كمبيوتر المحل قبل ${ago}${min > 15 ? " (قد يكون الكمبيوتر مطفأً)" : ""}`;
   }
   setInterval(() => snap && showFreshness(), 30000);
+  if (session()) loadAccess().catch(() => {});
 
   // screens that need the shop PC directly are hidden here
   const st = document.createElement("style");
@@ -115,7 +153,18 @@
     #refresh{display:none!important}
     .addbtn,#clear,.shortlist .rm,#sugg,.supcell .supsel{display:none!important}
     .supcell .printonly{display:inline!important}
-    .shortlist input,.shortlist select{pointer-events:none;box-shadow:none}`;
+    .shortlist input,.shortlist select{pointer-events:none;box-shadow:none}
+    /* the sale price: the number people ask about first, so it is big and on its own tape-orange label */
+    .it .meta2 .sale{display:flex;width:fit-content;align-items:baseline;gap:6px;margin:6px 0 2px;padding:3px 10px;background:var(--lime);color:var(--ink);font-size:16px;font-weight:700}
+    .it .meta2 .sale b{font-size:22px;color:var(--ink)}
+    .it .meta2 .sale.none{background:transparent;font-size:13px;padding:0;margin:0}
+    .it .meta2 .sale.none b{font-size:13px}
+    .shortlist .sale{display:inline-flex;align-items:baseline;gap:4px;padding:1px 8px;background:var(--lime);color:var(--ink);font-weight:700}
+    .shortlist .sale b{font-size:18px;color:var(--ink)}
+    td.sale-cell{font-size:18px!important;font-weight:700!important;color:var(--ink)}
+    .kpi-sale{background:var(--lime)!important;border-color:var(--ink)!important}
+    .kpi-sale .kpi-l,.kpi-sale .kpi-s{color:var(--ink)!important}
+    .kpi-sale .kpi-n{font-size:36px!important;color:var(--ink)!important}`;
   document.head.append(st);
   window.__cloudLogout = () => { localStorage.removeItem(SKEY); location.reload(); };
 })();

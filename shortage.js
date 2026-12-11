@@ -80,7 +80,7 @@ function draw(el) {
       <span class="num-badge">${i + 1}</span>
       <div class="main">
         <a class="nm" href="#/item/${r.code}">${esc(r.name)}</a>
-        <div class="meta">${chip(r.status)} الموجود الآن: ${stores.map((st) => `${esc(st.name)} <b>${fmt(r.stores[st.code] || 0)}</b>`).join(" · ")}${r.reorder_qty ? ` · المقترح <b>${fmt(r.reorder_qty)}</b>` : ""}${r.sale_price ? ` · سعر البيع <b>${fmt(r.sale_price)}</b>` : ""}</div>
+        <div class="meta">${chip(r.status)} الموجود الآن: ${stores.map((st) => `${esc(st.name)} <b>${fmt(r.stores[st.code] || 0)}</b>`).join(" · ")}${r.reorder_qty ? ` · المقترح <b>${fmt(r.reorder_qty)}</b>` : ""}${r.sale_price ? ` · <span class="sale">سعر البيع <b>${fmt(r.sale_price)}</b></span>` : ""}</div>
       </div>
       <div class="sflds">
         <label class="sf sf-sup"><span>المورد</span>${supSelect(s)}</label>

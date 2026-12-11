@@ -26,7 +26,7 @@ function table(el) {
       <th>بيع يومي</th><th>تكفي (يوم)</th><th>الكمية المقترحة</th><th>ملاحظة</th></tr></thead><tbody>
     ${rows.map((r) => `<tr><td class="name"><a href="#/item/${r.code}">${esc(r.name)}</a><div class="sub">${r.code}</div></td>
       <td>${chip(r.status)}</td>${stores.map((s) => numCell(r.stores[s.code] || 0)).join("")}
-      <td class="num"><b>${fmt(r.total)}</b></td><td class="num">${r.sale_price ? fmt(r.sale_price) : "—"}</td>${numCell(r.daily_rate)}
+      <td class="num"><b>${fmt(r.total)}</b></td><td class="num sale-cell">${r.sale_price ? fmt(r.sale_price) : "—"}</td>${numCell(r.daily_rate)}
       <td class="num">${r.days_left === null ? "—" : fmt(r.days_left)}</td>
       <td class="num"><b style="font-size:15px">${fmt(r.reorder_qty)}</b></td>
       <td class="hint">${r.transfer_hint ? icon("moves", 14) + " " + esc(r.transfer_hint) : ""}</td></tr>`).join("")}</tbody></table>`

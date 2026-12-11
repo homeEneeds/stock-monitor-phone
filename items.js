@@ -89,7 +89,7 @@ function columns(stores) {
     ...stores.map((s) => ({ key: `store_${s.code}`, label: s.name, cell: (r) => numCell(r.stores[s.code] || 0), x: (r) => r.stores[s.code] || 0 })),
     { key: "total", label: "الإجمالي", cell: (r) => `<td class="num ${r.total < 0 ? "neg" : ""}"><b>${r.abnormal ? `<span class="abn-flag" title="كمية غير طبيعية — غالباً باركود كُتب في خانة الكمية في سبيدو. صححها من سبيدو.">${icon("alert", 16)} </span>` : ""}${fmt(r.total)}</b>
         ${r.units_text && !r.abnormal ? `<div class="sub">${esc(r.units_text)}</div>` : ""}</td>`, x: (r) => r.total },
-    { key: "sale_price", label: "سعر البيع", cell: (r) => `<td class="num">${r.sale_price ? fmt(r.sale_price) : `<span class="zero">—</span>`}</td>`, x: (r) => r.sale_price ?? "" },
+    { key: "sale_price", label: "سعر البيع", cell: (r) => `<td class="num sale-cell">${r.sale_price ? fmt(r.sale_price) : `<span class="zero">—</span>`}</td>`, x: (r) => r.sale_price ?? "" },
     { key: "sold_7", label: "مباع 7 أيام", cell: (r) => numCell(r.sold_7), x: (r) => r.sold_7 },
     { key: "sold_30", label: "مباع 30 يوم", cell: (r) => numCell(r.sold_30), x: (r) => r.sold_30 },
     { key: "daily_rate", label: "بيع يومي", cell: (r) => numCell(r.daily_rate), x: (r) => r.daily_rate },
