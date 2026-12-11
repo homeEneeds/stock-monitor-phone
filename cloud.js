@@ -8,12 +8,17 @@
   const realFetch = window.fetch.bind(window);
   let snap = null, snapAt = 0;
   // screens each phone user may open (set on the shop PC: الإعدادات -> مستخدمو الهاتف); the database enforces it too
-  const ROUTES = { home: ["home", "store", "item"], shortage: ["shortage"], overview: ["overview"], items: ["items"], soon: ["soon"], costs: ["costs"] };
+  const ROUTES = { home: ["home", "store", "item"], shortage: ["shortage"], overview: ["overview"], items: ["items"], pricelist: ["pricelist"], soon: ["soon"], costs: ["costs"] };
   let allowed = null;   // list of report names, once loaded
+  let opts = { show_filters: true, start_report: null };
 
   const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-  const session = () => { try { return JSON.parse(localStorage.getItem(SKEY) || "null"); } catch { return null; } };
-  const saveSession = (s) => { try { localStorage.setItem(SKEY, JSON.stringify(s)); } catch {} };
+  // sessionStorage, not localStorage: leaving the page (closing the tab or the home-screen app) asks for the password again
+  const store = window.sessionStorage;
+  try { localStorage.removeItem(SKEY); } catch {}   // forget sign-ins kept by the older version
+  const session = () => { try { return JSON.parse(store.getItem(SKEY) || "null"); } catch { return null; } };
+  const saveSession = (s) => { try { store.setItem(SKEY, JSON.stringify(s)); } catch {} };
+  const dropSession = () => { try { store.removeItem(SKEY); } catch {} };
 
   async function auth(grant, body) {
     const r = await realFetch(`${C.url}/auth/v1/token?grant_type=${grant}`, {
@@ -28,7 +33,7 @@
     let s = session();
     if (!s) return null;
     if (Date.now() > s.expires_at) {
-      try { s = await auth("refresh_token", { refresh_token: s.refresh_token }); } catch { localStorage.removeItem(SKEY); return null; }
+      try { s = await auth("refresh_token", { refresh_token: s.refresh_token }); } catch { dropSession(); return null; }
     }
     return s.access_token;
   }
@@ -36,10 +41,12 @@
   async function loadAccess() {
     const t = await token();
     if (!t) return null;
-    const r = await realFetch(`${C.url}/rest/v1/phone_access?select=reports`, { headers: { apikey: C.anonKey, Authorization: `Bearer ${t}` } });
+    let r = await realFetch(`${C.url}/rest/v1/phone_access?select=reports,show_filters,start_report`, { headers: { apikey: C.anonKey, Authorization: `Bearer ${t}` } });
+    if (r.status === 400) r = await realFetch(`${C.url}/rest/v1/phone_access?select=reports`, { headers: { apikey: C.anonKey, Authorization: `Bearer ${t}` } });   // before the options were added
     if (!r.ok) return [];
     const rows = await r.json();
     allowed = rows[0]?.reports || [];
+    opts = { show_filters: rows[0]?.show_filters !== false, start_report: rows[0]?.start_report || null };
     applyAccess();
     return allowed;
   }
@@ -54,21 +61,28 @@
     if (!st) { st = document.createElement("style"); st.id = "cloud-access"; document.head.append(st); }
     const hidden = Object.keys(ROUTES).filter((rep) => !allowed.includes(rep));
     st.textContent = hidden.map((rep) => `a[data-route="${rep}"]`).join(",") + (hidden.length ? "{display:none!important}" : "")
-      + (allowed.includes("shortage") ? "" : "#short-count,#short-count-m{display:none!important}");
+      + (allowed.includes("shortage") ? "" : "#short-count,#short-count-m{display:none!important}")
+      // filters switched off for this user: the report shows its full list with only the search box
+      + (opts.show_filters ? "" : `.items-layout .filters,.availtabs,.periodbar,label.check:has(#low),#verdicts{display:none!important}
+          .items-layout{grid-template-columns:minmax(0,1fr)!important}`);
     if (!allowed.length) {
       document.getElementById("view").innerHTML = `<div class="empty">لا توجد تقارير مسموحة لهذا المستخدم — اطلبها من صاحب المحل.</div>`;
       return;
     }
-    if (!routeAllowed(routeOf())) location.hash = "#/" + (allowed[0] === "home" ? "home" : allowed[0]);
+    // the first screen after signing in is the report chosen for this user on the shop PC
+    const first = opts.start_report && allowed.includes(opts.start_report) ? opts.start_report : allowed[0];
+    let started = false; try { started = store.getItem("sm_started") === "1"; store.setItem("sm_started", "1"); } catch {}
+    if (!started && ["", "home"].includes(location.hash.slice(2).split(/[/?]/)[0]) && first !== "home") location.hash = "#/" + first;
+    else if (!routeAllowed(routeOf())) location.hash = "#/" + first;
   }
-  window.addEventListener("hashchange", () => { if (allowed && !routeAllowed(routeOf())) location.hash = "#/" + (allowed[0] || "home"); });
+  window.addEventListener("hashchange", () => { if (allowed && !routeAllowed(routeOf())) location.hash = "#/" + ((opts.start_report && allowed.includes(opts.start_report)) ? opts.start_report : (allowed[0] || "home")); });
 
   async function loadSnapshot(force) {
     if (!force && snap && Date.now() - snapAt < 20000) return snap;
     const t = await token();
     if (!t) { showLogin(); throw new Error("سجّل الدخول أولاً"); }
     const r = await realFetch(`${C.url}/rest/v1/snapshot?select=key,payload,updated_at`, { headers: { apikey: C.anonKey, Authorization: `Bearer ${t}` } });
-    if (r.status === 401) { localStorage.removeItem(SKEY); showLogin(); throw new Error("انتهت الجلسة — سجّل الدخول من جديد"); }
+    if (r.status === 401) { dropSession(); showLogin(); throw new Error("انتهت الجلسة — سجّل الدخول من جديد"); }
     if (!r.ok) throw new Error("تعذر الوصول إلى البيانات");
     snap = Object.fromEntries((await r.json()).map((x) => [x.key, { data: x.payload, at: x.updated_at }]));
     snapAt = Date.now();
@@ -166,5 +180,5 @@
     .kpi-sale .kpi-l,.kpi-sale .kpi-s{color:var(--ink)!important}
     .kpi-sale .kpi-n{font-size:36px!important;color:var(--ink)!important}`;
   document.head.append(st);
-  window.__cloudLogout = () => { localStorage.removeItem(SKEY); location.reload(); };
+  window.__cloudLogout = () => { dropSession(); try { store.removeItem("sm_started"); } catch {} location.hash = ""; location.reload(); };
 })();

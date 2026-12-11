@@ -209,6 +209,10 @@ async function phoneUsers(el) {
     return;
   }
   const R = data.reports;
+  const options = (u) => `<div class="pu-opts">
+      <label class="check"><input type="checkbox" name="filters" ${u.show_filters === false ? "" : "checked"}> إظهار الفلاتر في التقارير</label>
+      <label class="pu-start">يفتح أولاً على <select name="start">${Object.entries(R).map(([k, l]) =>
+        `<option value="${k}" ${u.start_report === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label></div>`;
   const ticks = (name, on) => `<fieldset class="report-locks"><legend class="sr-only">التقارير الظاهرة</legend>${Object.entries(R).map(([k, l]) =>
     `<label class="check"><input type="checkbox" name="${name}" value="${k}" ${on.includes(k) ? "checked" : ""}> ${esc(l)}</label>`).join("")}</fieldset>`;
   el.querySelector("#phone-count").textContent = data.users.length;
@@ -219,8 +223,9 @@ async function phoneUsers(el) {
         <div class="pu-head"><b class="pu-name" dir="ltr">${esc(u.username)}</b>
           <span class="sub">${u.last_sign_in ? "آخر دخول " + esc(u.last_sign_in.slice(0, 10).split("-").reverse().join("/")) : "لم يدخل بعد"}</span></div>
         ${ticks("rep", u.reports)}
+        ${options(u)}
         <div class="form-actions">
-          <button class="primary" type="submit">حفظ التقارير</button>
+          <button class="primary" type="submit">حفظ</button>
           <button type="button" class="secondary" data-pass>تغيير كلمة السر</button>
           ${u.username.includes("@") ? "" : `<button type="button" class="danger icon-btn" data-del title="حذف المستخدم" aria-label="حذف المستخدم ${esc(u.username)}">${icon("trash", 18)}</button>`}
         </div>
@@ -233,14 +238,16 @@ async function phoneUsers(el) {
         <div class="f"><label for="pu-pass">كلمة السر</label><input id="pu-pass" name="password" type="password" autocomplete="new-password" required minlength="6"></div>
       </div>
       ${ticks("rep", ["home"])}
+      ${options({ show_filters: true, start_report: "home" })}
       <div class="form-actions"><button class="primary" type="submit">${icon("plus", 18)}<span>إضافة المستخدم</span></button><span id="pu-msg" role="status"></span></div>
     </form>`;
   const picked = (f) => [...f.querySelectorAll('input[name="rep"]:checked')].map((x) => x.value);
+  const extras = (f) => ({ show_filters: f.querySelector('input[name="filters"]').checked, start_report: f.querySelector('select[name="start"]').value });
   const fail = (err) => { if (/رمز/.test(err.message)) authError(el, err); else toast(err.message); };
   box.querySelectorAll("form.phone-user[data-id]").forEach((f) => {
     f.onsubmit = async (e) => {
       e.preventDefault();
-      try { await api(`/api/phone-users/${f.dataset.id}/reports`, { method: "PUT", body: { username: f.dataset.username, reports: picked(f) } }); toast(`حُفظت تقارير ${f.dataset.username}`); }
+      try { await api(`/api/phone-users/${f.dataset.id}/reports`, { method: "PUT", body: { username: f.dataset.username, reports: picked(f), ...extras(f) } }); toast(`حُفظت إعدادات ${f.dataset.username}`); }
       catch (err) { fail(err); }
     };
     f.querySelector("[data-pass]").onclick = async () => {
@@ -260,7 +267,7 @@ async function phoneUsers(el) {
     e.preventDefault();
     const msg = nf.querySelector("#pu-msg");
     try {
-      await api("/api/phone-users", { method: "POST", body: { username: nf.elements.username.value.trim().toLowerCase(), password: nf.elements.password.value, reports: picked(nf) } });
+      await api("/api/phone-users", { method: "POST", body: { username: nf.elements.username.value.trim().toLowerCase(), password: nf.elements.password.value, reports: picked(nf), ...extras(nf) } });
       toast("أُضيف المستخدم");
       phoneUsers(el);
     } catch (err) { if (/رمز/.test(err.message)) authError(el, err); else msg.innerHTML = `<span class="neg">${esc(err.message)}</span>`; }

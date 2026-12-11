@@ -12,9 +12,10 @@ import settings from "./settings.js";
 import check from "./check.js";
 import costs from "./costs.js";
 import trade from "./trade.js";
+import pricelist from "./pricelist.js";
 import { icon } from "./icons.js";
 
-const SCREENS = { home, store, overview, shortage, items, soon, item, moves, settings, check, costs, trade };
+const SCREENS = { home, store, overview, shortage, items, soon, item, moves, settings, check, costs, trade, pricelist };
 const view = document.getElementById("view");
 const banner = document.getElementById("banner");
 const liveDot = document.getElementById("live-dot");

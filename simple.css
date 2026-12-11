@@ -531,3 +531,7 @@ body { font-weight: 500; -webkit-font-smoothing: antialiased; }
 .pu-name { font-family: var(--font-num); font-size: var(--fs-18); }
 .pu-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 var(--s-4); }
 .phone-user .form-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
+.pu-opts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-5); margin: 0 0 var(--s-3); }
+.pu-start { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-13); font-weight: 600; margin: 0; }
+.pu-start select { min-height: var(--hit); }
+.pricelist td.sale-cell { font-weight: 700; }
