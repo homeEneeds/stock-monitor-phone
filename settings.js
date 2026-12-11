@@ -198,6 +198,15 @@ async function drawSuppliers(el) {
 }
 
 // ---------- phone users: who may sign in on the phone page, and which reports each one sees ----------
+// Passwords are never stored (Supabase keeps only a hash), so "copy" includes one only when it was set in this visit.
+const knownPw = new Map();   // username -> password set or created during this visit
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); }
+  catch { const ta = Object.assign(document.createElement("textarea"), { value: text }); document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+}
+const loginText = (url, username, pw) =>
+  `مراقب المخازن — الهاتف\nالرابط: ${url}\nاسم المستخدم: ${username}${pw ? `\nكلمة السر: ${pw}` : ""}`;
+
 async function phoneUsers(el) {
   const box = el.querySelector("#phone-users");
   let data;
@@ -226,6 +235,7 @@ async function phoneUsers(el) {
         ${options(u)}
         <div class="form-actions">
           <button class="primary" type="submit">حفظ</button>
+          <button type="button" class="secondary" data-copy>${icon("copy", 18)}<span>نسخ بيانات الدخول</span></button>
           <button type="button" class="secondary" data-pass>تغيير كلمة السر</button>
           ${u.username.includes("@") ? "" : `<button type="button" class="danger icon-btn" data-del title="حذف المستخدم" aria-label="حذف المستخدم ${esc(u.username)}">${icon("trash", 18)}</button>`}
         </div>
@@ -250,11 +260,27 @@ async function phoneUsers(el) {
       try { await api(`/api/phone-users/${f.dataset.id}/reports`, { method: "PUT", body: { username: f.dataset.username, reports: picked(f), ...extras(f) } }); toast(`حُفظت إعدادات ${f.dataset.username}`); }
       catch (err) { fail(err); }
     };
-    f.querySelector("[data-pass]").onclick = async () => {
+    const newPassword = async () => {
       const pw = prompt(`كلمة السر الجديدة لـ ${f.dataset.username} (6 أحرف على الأقل):`);
-      if (!pw) return;
-      try { await api(`/api/phone-users/${f.dataset.id}/password`, { method: "PUT", body: { password: pw } }); toast("تم تغيير كلمة السر"); }
-      catch (err) { fail(err); }
+      if (!pw) return null;
+      try { await api(`/api/phone-users/${f.dataset.id}/password`, { method: "PUT", body: { password: pw } }); knownPw.set(f.dataset.username, pw); return pw; }
+      catch (err) { fail(err); return null; }
+    };
+    f.querySelector("[data-pass]").onclick = async () => {
+      const pw = await newPassword();
+      if (pw) { await copyText(loginText(data.site_url, f.dataset.username, pw)); toast("تم تغيير كلمة السر — ونُسخت بيانات الدخول لإرسالها"); }
+    };
+    // copy the link, username and password, ready to paste in WhatsApp
+    f.querySelector("[data-copy]").onclick = async () => {
+      let pw = knownPw.get(f.dataset.username);
+      if (!pw) {
+        if (!confirm(`كلمة السر لا تُحفظ في البرنامج لأمان الحساب.\nتعيين كلمة سر جديدة لـ ${f.dataset.username} ونسخها مع الرابط؟\n(اضغط «إلغاء» لنسخ الرابط واسم المستخدم فقط)`)) {
+          await copyText(loginText(data.site_url, f.dataset.username)); toast("نُسخ الرابط واسم المستخدم"); return;
+        }
+        pw = await newPassword(); if (!pw) return;
+      }
+      await copyText(loginText(data.site_url, f.dataset.username, pw));
+      toast(`نُسخت بيانات دخول ${f.dataset.username} — الصقها في واتساب`);
     };
     if (f.querySelector("[data-del]")) f.querySelector("[data-del]").onclick = async () => {   // the owner's e-mail account cannot be deleted here
       if (!confirm(`حذف المستخدم «${f.dataset.username}»؟ لن يستطيع الدخول إلى صفحة الهاتف بعدها.`)) return;
@@ -267,8 +293,11 @@ async function phoneUsers(el) {
     e.preventDefault();
     const msg = nf.querySelector("#pu-msg");
     try {
-      await api("/api/phone-users", { method: "POST", body: { username: nf.elements.username.value.trim().toLowerCase(), password: nf.elements.password.value, reports: picked(nf), ...extras(nf) } });
-      toast("أُضيف المستخدم");
+      const uname = nf.elements.username.value.trim().toLowerCase(), pw = nf.elements.password.value;
+      await api("/api/phone-users", { method: "POST", body: { username: uname, password: pw, reports: picked(nf), ...extras(nf) } });
+      knownPw.set(uname, pw);
+      await copyText(loginText(data.site_url, uname, pw));
+      toast("أُضيف المستخدم — ونُسخت بيانات دخوله لإرسالها");
       phoneUsers(el);
     } catch (err) { if (/رمز/.test(err.message)) authError(el, err); else msg.innerHTML = `<span class="neg">${esc(err.message)}</span>`; }
   };

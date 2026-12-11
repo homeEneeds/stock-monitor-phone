@@ -71,9 +71,20 @@
     }
     // the first screen after signing in is the report chosen for this user on the shop PC
     const first = opts.start_report && allowed.includes(opts.start_report) ? opts.start_report : allowed[0];
+    pinFirst(first);
     let started = false; try { started = store.getItem("sm_started") === "1"; store.setItem("sm_started", "1"); } catch {}
     if (!started && ["", "home"].includes(location.hash.slice(2).split(/[/?]/)[0]) && first !== "home") location.hash = "#/" + first;
     else if (!routeAllowed(routeOf())) location.hash = "#/" + first;
+  }
+  // put the user's main report in the first place of the bottom bar and of the side menu
+  function pinFirst(rep) {
+    const bar = document.getElementById("bottombar"), tabs = document.getElementById("tabs");
+    const inBar = bar?.querySelector(`a[data-route="${rep}"]`);
+    const fromSheet = document.querySelector(`#more-sheet a[data-route="${rep}"]`);
+    const link = inBar || fromSheet;
+    if (bar && link) bar.prepend(link);
+    const railLink = tabs?.querySelector(`a[data-route="${rep}"]`);
+    if (railLink) tabs.prepend(railLink);
   }
   window.addEventListener("hashchange", () => { if (allowed && !routeAllowed(routeOf())) location.hash = "#/" + ((opts.start_report && allowed.includes(opts.start_report)) ? opts.start_report : (allowed[0] || "home")); });
 
@@ -139,26 +150,16 @@
     box.querySelector("#cl-email").focus();
   }
 
-  // ---------- how fresh the copy is ----------
+  // ---------- sign-out (in the top bar, where the PC version has its refresh button) ----------
   function showFreshness() {
-    let bar = document.getElementById("cloud-bar");
-    if (!bar) {
-      bar = document.createElement("div");
-      bar.id = "cloud-bar";
-      bar.setAttribute("role", "status");
-      bar.style.cssText = "font-size:13px;font-weight:600;padding:6px 12px;background:var(--ink,#2a2119);color:var(--on-ink,#f3ece1);display:flex;gap:10px;align-items:center;justify-content:space-between";
-      document.getElementById("view")?.before(bar);
-    }
-    bar.innerHTML = `<span id="cloud-age" style="min-width:0;flex:1;text-align:start"></span><button type="button" id="cloud-out" style="min-height:32px;padding:0 10px;font-size:12px;box-shadow:none">خروج</button>`;
-    bar.querySelector("#cloud-out").onclick = () => window.__cloudLogout();
-    bar = bar.querySelector("#cloud-age");
-    const at = snap?.meta?.at || snap?.items?.at;
-    if (!at) { bar.textContent = "لم تصل بيانات من كمبيوتر المحل بعد"; return; }
-    const min = Math.round((Date.now() - new Date(at).getTime()) / 60000);
-    const ago = min < 1 ? "أقل من دقيقة" : min < 60 ? `${min} دقيقة` : min < 1440 ? `${Math.round(min / 60)} ساعة` : `${Math.round(min / 1440)} يوم`;
-    bar.textContent = `نسخة الهاتف للاطلاع — آخر اتصال من كمبيوتر المحل قبل ${ago}${min > 15 ? " (قد يكون الكمبيوتر مطفأً)" : ""}`;
+    if (document.getElementById("cloud-out")) return;
+    const ref = document.getElementById("refresh");
+    if (!ref) return;
+    const b = document.createElement("button");
+    b.type = "button"; b.id = "cloud-out"; b.textContent = "خروج";
+    b.onclick = () => window.__cloudLogout();
+    ref.after(b);
   }
-  setInterval(() => snap && showFreshness(), 30000);
   if (session()) loadAccess().catch(() => {});
 
   // screens that need the shop PC directly are hidden here
@@ -168,6 +169,8 @@
     .addbtn,#clear,.shortlist .rm,#sugg,.supcell .supsel{display:none!important}
     .supcell .printonly{display:inline!important}
     .shortlist input,.shortlist select{pointer-events:none;box-shadow:none}
+    #cloud-out{min-height:36px;padding:0 14px;font-size:13px;font-weight:700;box-shadow:none;background:transparent;color:var(--on-ink);border:2px solid var(--on-ink-muted)}
+    #cloud-out:active{transform:none}
     /* the sale price: the number people ask about first, so it is big and on its own tape-orange label */
     .it .meta2 .sale{display:flex;width:fit-content;align-items:baseline;gap:6px;margin:6px 0 2px;padding:3px 10px;background:var(--lime);color:var(--ink);font-size:16px;font-weight:700}
     .it .meta2 .sale b{font-size:22px;color:var(--ink)}
