@@ -1,0 +1,242 @@
+// الإعدادات — locked with a code (رمز الدخول). Holds the stock settings, the suppliers list and the code itself.
+import { api, getJSON, esc, toast, loadSuppliers, state, REPORTS, loadReportLock, lockReports } from "../core.js";
+import { icon } from "../icons.js";
+
+const FIELDS = [
+  ["rate_days", "عدد الأيام لحساب سرعة البيع", "يحسب البيع اليومي من مبيعات آخر كم يوم"],
+  ["soon_days", "«ستنفد» إذا كانت تكفي أقل من (يوم)", "المادة التي يكفي رصيدها أقل من هذا العدد من الأيام تظهر «ستنفد»"],
+  ["low_days", "«منخفضة» إذا كانت تكفي أقل من (يوم)", "حد أوسع من «ستنفد»؛ يُنبّه مبكراً قبل أن تقترب المادة من النفاد"],
+  ["stagnant_days", "«راكدة» إذا لم تُبع منذ (يوم)", "المادة التي لم تُسجَّل لها مبيعات خلال هذه المدة تُعتبر راكدة"],
+  ["cover_days", "الكمية المقترحة للطلب تغطي (يوم)", "عدد أيام البيع التي تغطيها الكمية المقترحة عند طلب مادة"],
+  ["poll_seconds", "فحص سبيدو كل (ثانية)", "أقل قيمة 2"],
+  ["balance_pct", "الشراء «غير متناسب» إذا اختلف عن البيع بأكثر من (%)", "في تقرير «البيع والشراء»: فوقها «شراء زائد» وتحتها «شراء أقل من البيع»"],
+];
+const DEFAULTS = { rate_days: 30, soon_days: 7, low_days: 14, stagnant_days: 30, cover_days: 30, poll_seconds: 5, balance_pct: 50 };
+const PIN_RE = /^[0-9]{4,8}$/;
+
+async function render(el) {
+  const { set } = await getJSON("/api/pin");
+  if (set) {
+    const ok = sessionStorage.getItem("pin") &&
+      (await fetch("/api/pin/check", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin: sessionStorage.getItem("pin") }) })).ok;
+    if (!ok) { sessionStorage.removeItem("pin"); return lockScreen(el); }
+  }
+  return page(el, set);
+}
+
+function lockScreen(el) {
+  el.innerHTML = `<div class="lock-wrap"><section class="win lockbox" aria-labelledby="lock-title">
+      <div class="win-head"><span class="lock-chip">${icon("lock", 16)}</span><h2 id="lock-title">الإعدادات محمية</h2></div>
+      <div class="win-body">
+        <svg class="mark lock-mark" width="56" height="56" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect class="mk-bg" width="32" height="32" rx="8"/><path class="mk-stroke" d="M9.5 11H18a4.5 4.5 0 0 1 4.5 4.5V16a6 6 0 0 1-6 6H9" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <form id="lf">
+          <div class="f"><label for="pin">رمز الدخول</label>
+          <input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" aria-describedby="lmsg"></div>
+          <button class="primary" type="submit">${icon("unlock", 18)}<span>دخول</span></button>
+        </form>
+        <div id="lmsg" class="neg" role="alert"></div>
+        <p class="sub lock-hint">نسيت الرمز؟ شغّل ملف <b>reset_pin.ps1</b> الموجود في مجلد البرنامج.</p>
+      </div>
+    </section></div>`;
+  const input = el.querySelector("#pin");
+  input.focus();
+  el.querySelector("#lf").onsubmit = async (e) => {
+    e.preventDefault();
+    const res = await fetch("/api/pin/check", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pin: input.value }) });
+    if (!res.ok) { el.querySelector("#lmsg").textContent = "الرمز غير صحيح"; input.select(); return; }
+    sessionStorage.setItem("pin", input.value);
+    page(el, true);
+  };
+}
+
+async function page(el, pinSet) {
+  el.innerHTML = `
+    <header class="page-head">
+      <div class="ph-text"><h1 class="ph-title">الإعدادات</h1><p class="ph-sub">المورّدون، حدود حالات المخزون، ورمز حماية هذه الصفحة.</p></div>
+      <div class="ph-actions">${pinSet ? `<button id="lock" class="secondary">${icon("lock", 18)}<span>قفل الإعدادات</span></button>` : ""}</div>
+    </header>
+    ${pinSet ? "" : `<div class="notice warn" role="status">${icon("alert", 20)}<span>الإعدادات غير محمية بعد. أنشئ رمز دخول من نافذة «رمز الدخول» في الأسفل.</span></div>`}
+    <div class="settings-grid">
+      <section class="win sup-win" aria-labelledby="h-sup">
+        <div class="win-head"><h2 id="h-sup" class="win-toggle-h">
+          <button type="button" class="win-toggle" id="sup-toggle" aria-expanded="false" aria-controls="sup-body">
+            ${icon("truck", 16)}<span>المورّدون</span><span class="win-count" id="sup-count">0</span>
+            <span class="tg-hint">فتح وتعديل</span><span class="tg-ic">${icon("chevron-down", 18)}</span></button></h2></div>
+        <div class="win-body" id="sup-body" hidden>
+          <p class="sub">المورّدون الذين تختار منهم عند إضافة مادة إلى قائمة النواقص. رقم الهاتف اختياري، ويفعّل زر إرسال القائمة للمورّد على واتساب.</p>
+          <div id="sups"></div>
+          <form id="addsup" class="suprow addrow">
+            <div class="f"><label for="sup-new-name">اسم مورّد جديد</label><input id="sup-new-name" name="name" maxlength="80" required></div>
+            <div class="f"><label for="sup-new-phone">الهاتف (اختياري)</label><input id="sup-new-phone" name="phone" maxlength="30" inputmode="tel"></div>
+            <button class="primary" type="submit">${icon("plus", 18)}<span>إضافة</span></button>
+          </form>
+        </div>
+      </section>
+      <section class="win" aria-labelledby="h-stock">
+        <div class="win-head">${icon("settings", 16)}<h2 id="h-stock">إعدادات المخزون</h2></div>
+        <div class="win-body"><form id="sf"></form></div>
+      </section>
+      <section class="win" aria-labelledby="h-rlock">
+        <div class="win-head">${icon("lock", 16)}<h2 id="h-rlock">قفل التقارير</h2></div>
+        <div class="win-body"><form id="rlk"></form></div>
+      </section>
+      <section class="win" aria-labelledby="h-pin">
+        <div class="win-head">${icon("lock", 16)}<h2 id="h-pin">رمز الدخول</h2></div>
+        <div class="win-body">
+          <p class="sub">${pinSet ? "غيّر الرمز الذي يفتح هذه الصفحة." : "أنشئ رمزاً يحمي هذه الصفحة من التعديل غير المقصود."}</p>
+          <form id="pf">
+            ${pinSet ? `<div class="f"><label for="pin-old">الرمز الحالي</label><input id="pin-old" name="old" type="password" inputmode="numeric" maxlength="8" required></div>` : ""}
+            <div class="f"><label for="pin-new">${pinSet ? "الرمز الجديد" : "الرمز"}</label><input id="pin-new" name="new" type="password" inputmode="numeric" maxlength="8" required aria-describedby="pin-new-hint"><div class="sub" id="pin-new-hint">من 4 إلى 8 أرقام.</div></div>
+            <div class="f"><label for="pin-again">إعادة الرمز</label><input id="pin-again" name="again" type="password" inputmode="numeric" maxlength="8" required></div>
+            <div class="form-actions"><button class="primary" type="submit">${pinSet ? "تغيير الرمز" : "إنشاء الرمز"}</button><span id="pmsg" role="status"></span></div>
+          </form>
+        </div>
+      </section>
+    </div>`;
+  el.querySelector("#lock")?.addEventListener("click", () => { sessionStorage.removeItem("pin"); lockScreen(el); });
+  supToggle(el);
+  drawSuppliers(el);
+  settingsForm(el);
+  pinForm(el, pinSet);
+  reportLockForm(el);
+}
+
+// ---------- report lock: which reports need the report password, and the password itself ----------
+async function reportLockForm(el) {
+  const f = el.querySelector("#rlk");
+  const { set, locked } = await loadReportLock();
+  f.innerHTML = `
+    <p class="sub">التقارير المؤشَّرة لا تُفتح إلا بكلمة سر التقارير. ${set ? "" : "<b>لم تُنشأ كلمة سر بعد — لن يُقفل شيء حتى تنشئها.</b>"}</p>
+    <fieldset class="report-locks"><legend class="sr-only">التقارير المقفلة</legend>
+      ${Object.entries(REPORTS).map(([k, label]) => `<label class="check"><input type="checkbox" name="locked" value="${k}" ${locked.includes(k) ? "checked" : ""}> ${esc(label)}</label>`).join("")}
+    </fieldset>
+    ${set ? `<div class="f"><label for="rl-old">كلمة السر الحالية <span class="muted">(لتغييرها أو إزالتها فقط)</span></label><input id="rl-old" name="old" type="password" maxlength="64" autocomplete="off"></div>` : ""}
+    <div class="f"><label for="rl-new">${set ? "كلمة سر جديدة (اتركها فارغة لإبقاء الحالية)" : "كلمة سر التقارير"}</label>
+      <input id="rl-new" name="new" type="password" maxlength="64" autocomplete="new-password" aria-describedby="rl-hint"><div class="sub" id="rl-hint">4 أحرف أو أرقام على الأقل.</div></div>
+    <div class="f"><label for="rl-again">إعادة كلمة السر</label><input id="rl-again" name="again" type="password" maxlength="64" autocomplete="new-password"></div>
+    <div class="form-actions"><button class="primary" type="submit">حفظ قفل التقارير</button>
+      ${set ? `<button type="button" id="rl-remove" class="danger">إزالة كلمة السر</button>` : ""}<span id="rlmsg2" role="status"></span></div>`;
+  const msg = f.querySelector("#rlmsg2");
+  const send = async (body, done) => {
+    try { await api("/api/report-lock", { method: "PUT", body }); lockReports(); toast(done); reportLockForm(el); }
+    catch (err) { if (/رمز/.test(err.message)) authError(el, err); else msg.innerHTML = `<span class="neg">${esc(err.message)}</span>`; }
+  };
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const nw = f.elements.new.value;
+    const lockedNow = [...f.querySelectorAll('input[name="locked"]:checked')].map((x) => x.value);
+    if (nw && nw.length < 4) { msg.innerHTML = `<span class="neg">كلمة السر 4 أحرف على الأقل</span>`; return; }
+    if (nw !== f.elements.again.value) { msg.innerHTML = `<span class="neg">كلمتا السر غير متطابقتين</span>`; return; }
+    send({ locked: lockedNow, old: f.elements.old?.value || null, new: nw || null }, nw ? "حُفظت كلمة سر التقارير" : "حُفظت التقارير المقفلة");
+  };
+  f.querySelector("#rl-remove")?.addEventListener("click", () => {
+    if (!confirm("إزالة كلمة سر التقارير؟ ستُفتح كل التقارير بدون كلمة سر.")) return;
+    send({ locked: [...f.querySelectorAll('input[name="locked"]:checked')].map((x) => x.value), old: f.elements.old?.value || null, remove: true },
+      "أُزيلت كلمة سر التقارير");
+  });
+}
+
+// ---------- suppliers ----------
+// Folded by default so the list doesn't push the other windows down; the choice is remembered.
+function supToggle(el) {
+  const btn = el.querySelector("#sup-toggle"), body = el.querySelector("#sup-body");
+  const set = (open) => {
+    body.hidden = !open;
+    btn.setAttribute("aria-expanded", open);
+    btn.querySelector(".tg-hint").textContent = open ? "إغلاق" : "فتح وتعديل";
+    localStorage.setItem("sup-open", open ? "1" : "");
+  };
+  set(localStorage.getItem("sup-open") === "1");
+  btn.onclick = () => { set(body.hidden); if (!body.hidden) el.querySelector("#sup-new-name").focus(); };
+}
+async function drawSuppliers(el) {
+  await loadSuppliers();
+  const box = el.querySelector("#sups");
+  const cnt = el.querySelector("#sup-count"); if (cnt) cnt.textContent = state.suppliers.length;
+  box.innerHTML = state.suppliers.length ? `
+    <div class="suprow sup-colhead" aria-hidden="true"><span>الاسم</span><span>الهاتف</span><span></span></div>` + state.suppliers.map((s) => `
+    <form class="suprow" data-id="${s.id}">
+      <input name="name" value="${esc(s.name)}" maxlength="80" required aria-label="اسم المورّد ${esc(s.name)}">
+      <input name="phone" value="${esc(s.phone)}" maxlength="30" inputmode="tel" aria-label="هاتف ${esc(s.name)}">
+      <span class="rowact">
+        <button type="submit" class="secondary">حفظ</button>
+        <button type="button" class="rm danger icon-btn" data-del="${s.id}" title="حذف المورّد" aria-label="حذف المورّد ${esc(s.name)}">${icon("trash", 18)}</button>
+      </span>
+    </form>`).join("") : `<div class="empty small">لا يوجد موردين بعد</div>`;
+  box.querySelectorAll("form").forEach((f) => f.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api(`/api/suppliers/${f.dataset.id}`, { method: "PUT", body: { name: f.elements.name.value, phone: f.elements.phone.value } });
+      toast("حُفظ المورد");
+      drawSuppliers(el);
+    } catch (err) { authError(el, err); }
+  });
+  box.onclick = async (e) => {
+    const b = e.target.closest("[data-del]"); if (!b) return;
+    const s = state.suppliers.find((x) => x.id === Number(b.dataset.del));
+    if (!confirm(`حذف المورد «${s.name}»؟\nالمواد التي في قائمة النواقص تبقى، لكن بدون مورد.`)) return;
+    try { await api(`/api/suppliers/${s.id}`, { method: "DELETE" }); toast(`حُذف «${s.name}»`); drawSuppliers(el); }
+    catch (err) { authError(el, err); }
+  };
+  const add = el.querySelector("#addsup");
+  add.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api("/api/suppliers", { method: "POST", body: { name: add.elements.name.value, phone: add.elements.phone.value } });
+      add.reset();
+      drawSuppliers(el);
+      add.elements.name.focus();
+    } catch (err) { toast(err.message); }
+  };
+}
+
+function authError(el, err) {
+  toast(err.message);
+  if (/رمز/.test(err.message)) { sessionStorage.removeItem("pin"); lockScreen(el); }
+}
+
+// ---------- stock settings ----------
+async function settingsForm(el) {
+  const s = await getJSON("/api/settings");
+  const form = el.querySelector("#sf");
+  const fill = (v) => {
+    form.innerHTML = FIELDS.map(([k, label, hint]) => `
+      <div class="f"><label for="set-${k}">${label}</label><input id="set-${k}" type="number" name="${k}" min="1" max="365" value="${v[k]}" required${hint ? ` aria-describedby="hint-${k}"` : ""}>
+      ${hint ? `<div class="sub" id="hint-${k}">${hint}</div>` : ""}</div>`).join("") + `
+      <div class="form-actions"><button class="primary" type="submit">حفظ إعدادات المخزون</button> <button type="button" id="reset" class="secondary">استرجاع الافتراضي</button>
+      <span id="msg" class="muted" role="status"></span></div>`;
+    form.querySelector("#reset").onclick = () => fill(DEFAULTS);
+  };
+  fill(s);
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const body = Object.fromEntries(FIELDS.map(([k]) => [k, Number(form.elements[k].value)]));
+    try {
+      await api("/api/settings", { method: "PUT", body });
+      form.querySelector("#msg").textContent = "تم الحفظ — الحالات أعيد حسابها";
+      window.__reloadNow();
+    } catch (err) { authError(el, err); }
+  };
+}
+
+// ---------- the code ----------
+function pinForm(el, pinSet) {
+  const f = el.querySelector("#pf");
+  const msg = f.querySelector("#pmsg");
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const nw = f.elements.new.value;
+    if (!PIN_RE.test(nw)) { msg.innerHTML = `<span class="neg">الرمز من 4 إلى 8 أرقام</span>`; return; }
+    if (nw !== f.elements.again.value) { msg.innerHTML = `<span class="neg">الرمزان غير متطابقين</span>`; return; }
+    try {
+      await api("/api/pin", { method: "PUT", body: { old: f.elements.old?.value || null, new: nw } });
+      sessionStorage.setItem("pin", nw);
+      toast(pinSet ? "تم تغيير الرمز" : "تم إنشاء الرمز — الإعدادات محمية الآن");
+      page(el, true);
+    } catch (err) { msg.innerHTML = `<span class="neg">${esc(err.message)}</span>`; }
+  };
+}
+
+export default { render, needsItems: false };

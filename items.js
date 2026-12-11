@@ -1,0 +1,338 @@
+import { state, api, getJSON, STATUS, STATUS_ORDER, fmt, numCell, esc, chip, fmtDate, exportXlsx, setParams, today, localISO,
+  toast, itemSupplierOf, setItemSupplier, supplierName, addSupplier, onShortage } from "../core.js";
+import { normalize } from "../normalize.js";
+import { icon } from "../icons.js";
+
+// ---------- filtering (pure: rows + params -> rows) ----------
+const norms = new WeakMap();
+function searchText(r) {
+  let s = norms.get(r);
+  if (!s) { s = normalize(`${r.name} ${r.code} ${r.barcodes.join(" ")}`); norms.set(r, s); }
+  return s;
+}
+const csv = (p, k) => (p.get(k) ? p.get(k).split(",").filter(Boolean) : []);
+const num = (p, k) => (p.get(k) !== null && p.get(k) !== "" ? Number(p.get(k)) : null);
+
+export function applyFilters(rows, p) {
+  const q = normalize(p.get("q") || "");
+  const words = q ? q.split(" ") : [];
+  const status = csv(p, "status");
+  const cats = csv(p, "cat").map(Number);
+  const inStores = csv(p, "in").map(Number);
+  const tmin = num(p, "tmin"), tmax = num(p, "tmax");
+  const dmin = num(p, "dmin"), dmax = num(p, "dmax");
+  const nosale = num(p, "nosale");
+  const vis = p.get("vis") || "active";
+  const lsFrom = p.get("ls_from"), lsTo = p.get("ls_to"), lpFrom = p.get("lp_from"), lpTo = p.get("lp_to");
+  const cutoff = nosale !== null ? localISO(new Date(Date.now() - nosale * 86400000)) : null;
+
+  return rows.filter((r) => {
+    if (vis === "active" && (!r.active || r.hidden)) return false;
+    if (vis === "hidden" && r.active && !r.hidden) return false;
+    if (words.length) { const t = searchText(r); if (!words.every((w) => t.includes(w))) return false; }
+    if (status.length && !status.includes(r.status)) return false;
+    if (cats.length && !cats.includes(r.category_code)) return false;
+    const bal = inStores.length ? inStores.reduce((a, s) => a + (r.stores[s] || 0), 0) : r.total;
+    if (inStores.length && !inStores.some((s) => (r.stores[s] || 0) > 0)) return false;
+    if (tmin !== null && bal < tmin) return false;
+    if (tmax !== null && bal > tmax) return false;
+    if (dmin !== null && (r.days_left === null || r.days_left < dmin)) return false;
+    if (dmax !== null && (r.days_left === null || r.days_left > dmax)) return false;
+    if (lsFrom && (!r.last_sale || r.last_sale < lsFrom)) return false;
+    if (lsTo && (!r.last_sale || r.last_sale > lsTo)) return false;
+    if (lpFrom && (!r.last_purchase || r.last_purchase < lpFrom)) return false;
+    if (lpTo && (!r.last_purchase || r.last_purchase > lpTo)) return false;
+    if (cutoff && r.last_sale && r.last_sale >= cutoff) return false;
+    if (p.get("nomove") === "1" && r.has_moves) return false;
+    if (p.get("transfer") === "1" && !r.transfer_hint) return false;
+    return true;
+  });
+}
+
+const STATUS_RANK = Object.fromEntries(STATUS_ORDER.map((s, i) => [s, i]));
+function sortRows(rows, key, dir) {
+  const m = dir === "desc" ? -1 : 1;
+  const val = (r) => {
+    if (key === "status") return STATUS_RANK[r.status];
+    if (key.startsWith("store_")) return r.stores[key.slice(6)] ?? 0;
+    if (key === "supplier") return supplierName(itemSupplierOf(r.code)) || null;
+    return r[key];
+  };
+  return [...rows].sort((a, b) => {
+    const x = val(a), y = val(b);
+    if (x === y) return a.name.localeCompare(b.name, "ar");
+    if (x === null || x === undefined) return 1;   // empties always last
+    if (y === null || y === undefined) return -1;
+    return (typeof x === "string" ? x.localeCompare(y, "ar") : x - y) * m;
+  });
+}
+
+// ---------- columns ----------
+// The item's fixed supplier: chosen once here, used every time the item is added to the shortage list.
+function supSelect(r) {
+  const cur = itemSupplierOf(r.code);
+  return `<select class="supsel" data-sup="${r.code}" aria-label="مورد ${esc(r.name)}">
+    <option value="">— بدون —</option>
+    ${state.suppliers.map((x) => `<option value="${x.id}" ${x.id === cur ? "selected" : ""}>${esc(x.name)}</option>`).join("")}
+    <option value="new">+ مورد جديد…</option></select>`;
+}
+
+function columns(stores) {
+  return [
+    { key: "code", label: "رقم", cell: (r) => `<td class="num">${r.code}</td>`, x: (r) => r.code },
+    { key: "name", label: "المادة", cell: (r) => `<td class="name"><a href="#/item/${r.code}">${esc(r.name) || "<i class=muted>بدون اسم</i>"}</a>
+        ${r.barcodes.length ? `<div class="sub">${esc(r.barcodes.slice(0, 2).join(" · "))}${r.barcodes.length > 2 ? " …" : ""}</div>` : ""}
+        ${r.transfer_hint ? `<div class="hint">${icon("moves", 14)} ${esc(r.transfer_hint)}</div>` : ""}</td>`, x: (r) => r.name },
+    { key: "supplier", label: "المورد", cell: (r) => `<td class="supcell">${supSelect(r)}<span class="printonly">${esc(supplierName(itemSupplierOf(r.code)))}</span></td>`,
+      x: (r) => supplierName(itemSupplierOf(r.code)) },
+    { key: "category", label: "المجموعة", cell: (r) => `<td>${esc(r.category || "—")}</td>`, x: (r) => r.category || "" },
+    ...stores.map((s) => ({ key: `store_${s.code}`, label: s.name, cell: (r) => numCell(r.stores[s.code] || 0), x: (r) => r.stores[s.code] || 0 })),
+    { key: "total", label: "الإجمالي", cell: (r) => `<td class="num ${r.total < 0 ? "neg" : ""}"><b>${r.abnormal ? `<span class="abn-flag" title="كمية غير طبيعية — غالباً باركود كُتب في خانة الكمية في سبيدو. صححها من سبيدو.">${icon("alert", 16)} </span>` : ""}${fmt(r.total)}</b>
+        ${r.units_text && !r.abnormal ? `<div class="sub">${esc(r.units_text)}</div>` : ""}</td>`, x: (r) => r.total },
+    { key: "sold_7", label: "مباع 7 أيام", cell: (r) => numCell(r.sold_7), x: (r) => r.sold_7 },
+    { key: "sold_30", label: "مباع 30 يوم", cell: (r) => numCell(r.sold_30), x: (r) => r.sold_30 },
+    { key: "daily_rate", label: "بيع يومي", cell: (r) => numCell(r.daily_rate), x: (r) => r.daily_rate },
+    { key: "days_left", label: "تكفي (يوم)", cell: (r) => `<td class="num">${r.days_left === null ? `<span class="zero" title="لا مبيعات في فترة الحساب">—</span>` : fmt(r.days_left)}</td>`, x: (r) => r.days_left ?? "" },
+    { key: "status", label: "الحالة", cell: (r) => `<td>${chip(r.status)}${r.min_qty !== null && r.min_qty !== undefined ? `<div class="sub">حد أدنى ${fmt(r.min_qty)}</div>` : ""}</td>`, x: (r) => STATUS[r.status].label },
+    { key: "reorder_qty", label: "اطلب", cell: (r) => numCell(r.reorder_qty), x: (r) => r.reorder_qty },
+    { key: "last_sale", label: "آخر بيع", cell: (r) => `<td>${fmtDate(r.last_sale)}</td>`, x: (r) => r.last_sale || "" },
+    { key: "last_purchase", label: "آخر شراء", cell: (r) => `<td>${fmtDate(r.last_purchase)}</td>`, x: (r) => r.last_purchase || "" },
+  ];
+}
+
+// ---------- filter panel ----------
+// A dropdown with ticks: several choices allowed, closed it shows what is chosen ("الكل" when nothing is).
+function ddSummary(options, selected) {
+  const on = options.filter((o) => selected.includes(String(o.v)));
+  if (!on.length) return "الكل";
+  return on.length <= 2 ? on.map((o) => o.label).join("، ") : `${on.length} محددة`;
+}
+function pills(name, options, selected, label) {
+  return `<details class="dd" data-multi="${name}">
+    <summary aria-label="${esc(label)}: ${esc(ddSummary(options, selected))}"><span class="dd-val">${esc(ddSummary(options, selected))}</span></summary>
+    <div class="dd-menu" role="group" aria-label="${esc(label)}">${options.map((o) =>
+      `<label class="dd-opt"><input type="checkbox" value="${o.v}" ${selected.includes(String(o.v)) ? "checked" : ""}>${o.st ? `<span class="chip c-${o.st}">${esc(o.label)}</span>` : `<span>${esc(o.label)}</span>`}</label>`).join("")}
+      <button type="button" class="link dd-clear" ${selected.length ? "" : "hidden"}>إلغاء التحديد</button></div>
+  </details>`;
+}
+
+function panelHtml(p) {
+  const { stores, rows } = state.data;
+  const cats = [...new Map(rows.filter((r) => r.category_code !== null).map((r) => [r.category_code, r.category])).entries()]
+    .sort((a, b) => a[0] - b[0]);
+  const v = (k) => esc(p.get(k) ?? "");
+  return `
+    <div class="win-head"><h2>الفلاتر</h2><span class="win-act"><button class="link" id="f-clear">مسح الكل</button></span></div>
+    <div class="win-body">
+    <div class="f"><label>الحالة</label>${pills("status", STATUS_ORDER.map((s) => ({ v: s, label: STATUS[s].label, st: s })), csv(p, "status"), "الحالة")}</div>
+    <div class="f"><label>موجودة في المخزن</label>${pills("in", stores.map((s) => ({ v: s.code, label: s.name })), csv(p, "in"), "موجودة في المخزن")}</div>
+    <div class="f"><label>المجموعة</label>${pills("cat", cats.map(([c, n]) => ({ v: c, label: n || "بدون" })), csv(p, "cat"), "المجموعة")}</div>
+    <div class="f"><label>الرصيد ${csv(p, "in").length ? "(في المخازن المحددة)" : "(الإجمالي)"}</label>
+      <div class="pair"><input type="number" data-k="tmin" aria-label="الرصيد من" placeholder="من" value="${v("tmin")}"><input type="number" data-k="tmax" aria-label="الرصيد إلى" placeholder="إلى" value="${v("tmax")}"></div></div>
+    <div class="f"><label>تكفي كم يوم</label>
+      <div class="pair"><input type="number" data-k="dmin" aria-label="تكفي من (يوم)" placeholder="من" value="${v("dmin")}"><input type="number" data-k="dmax" aria-label="تكفي إلى (يوم)" placeholder="إلى" value="${v("dmax")}"></div></div>
+    <div class="f"><label>آخر بيع</label>
+      <div class="pair"><input type="date" data-k="ls_from" aria-label="آخر بيع من" value="${v("ls_from")}"><input type="date" data-k="ls_to" aria-label="آخر بيع إلى" value="${v("ls_to")}"></div></div>
+    <div class="f"><label>آخر شراء</label>
+      <div class="pair"><input type="date" data-k="lp_from" aria-label="آخر شراء من" value="${v("lp_from")}"><input type="date" data-k="lp_to" aria-label="آخر شراء إلى" value="${v("lp_to")}"></div></div>
+    <div class="f"><label>لم تُبع منذ (يوم)</label><input type="number" data-k="nosale" aria-label="لم تُبع منذ (يوم)" min="1" placeholder="مثلاً 15" value="${v("nosale")}"></div>
+    <div class="f">
+      <label class="check"><input type="checkbox" data-k="transfer" ${p.get("transfer") === "1" ? "checked" : ""}> متوفرة في مخزن ونافدة في آخر</label>
+      <label class="check"><input type="checkbox" data-k="nomove" ${p.get("nomove") === "1" ? "checked" : ""}> مواد بلا أي حركة</label>
+    </div>
+    <div class="f"><label>تظهر</label>
+      <select data-k="vis">
+        <option value="active" ${(p.get("vis") || "active") === "active" ? "selected" : ""}>الفعّالة فقط</option>
+        <option value="hidden" ${p.get("vis") === "hidden" ? "selected" : ""}>الموقوفة والمخفية فقط</option>
+        <option value="all" ${p.get("vis") === "all" ? "selected" : ""}>الكل</option>
+      </select></div>
+    <div class="f"><label>الفلاتر المحفوظة</label>
+      <div class="pair"><select id="f-saved"><option value="">— اختر —</option></select><button id="f-del" class="icon-btn" title="حذف الفلتر المحدد" aria-label="حذف الفلتر المحدد">${icon("trash", 18)}</button></div>
+      <button id="f-save" style="margin-top:6px;width:100%">${icon("check", 18)}<span>حفظ الفلتر الحالي</span></button></div>
+    </div>`;
+}
+
+async function loadSaved(el) {
+  const sel = el.querySelector("#f-saved");
+  try {
+    const list = await getJSON("/api/filters");
+    sel.innerHTML = `<option value="">— اختر —</option>` + list.map((f) => `<option value="${esc(JSON.stringify(f.state))}">${esc(f.name)}</option>`).join("");
+  } catch {}
+}
+
+function currentParams() { return new URLSearchParams(location.hash.split("?")[1] || ""); }
+
+function bindPanel(el, onChange) {
+  const panel = el.querySelector(".filters");
+  const set = (k, val) => {
+    const p = currentParams();
+    if (val === "" || val === null || val === undefined) p.delete(k); else p.set(k, val);
+    setParams(p);
+    onChange();
+  };
+  // dropdowns: ticking a box filters at once; the closed dropdown shows the choice
+  const applyDd = (dd) => {
+    const k = dd.dataset.multi;
+    const vals = [...dd.querySelectorAll("input:checked")].map((b) => b.value);
+    set(k, vals.join(","));
+    const opts = [...dd.querySelectorAll(".dd-opt")].map((l) => ({ v: l.querySelector("input").value, label: l.textContent.trim() }));
+    const txt = ddSummary(opts, vals);
+    dd.querySelector(".dd-val").textContent = txt;
+    dd.querySelector(".dd-clear").hidden = !vals.length;
+    dd.querySelector("summary").setAttribute("aria-label", `${dd.querySelector(".dd-menu").getAttribute("aria-label")}: ${txt}`);
+    if (k === "in") panel.querySelector('[data-k="tmin"]').closest(".f").querySelector("label").textContent =
+      currentParams().get("in") ? "الرصيد (في المخازن المحددة)" : "الرصيد (الإجمالي)";
+  };
+  panel.addEventListener("change", (e) => { const dd = e.target.closest(".dd"); if (dd && e.target.type === "checkbox") applyDd(dd); });
+  panel.addEventListener("click", (e) => {
+    const c = e.target.closest(".dd-clear"); if (!c) return;
+    const dd = c.closest(".dd"); dd.querySelectorAll("input:checked").forEach((b) => { b.checked = false; }); applyDd(dd); dd.querySelector("summary").focus();
+  });
+  // one dropdown open at a time; Escape closes it
+  panel.addEventListener("toggle", (e) => { if (e.target.open) panel.querySelectorAll(".dd[open]").forEach((d) => { if (d !== e.target) d.open = false; }); }, true);
+  panel.addEventListener("keydown", (e) => { const dd = e.target.closest(".dd[open]"); if (e.key === "Escape" && dd) { dd.open = false; dd.querySelector("summary").focus(); } });
+  let t;
+  panel.addEventListener("input", (e) => {
+    const k = e.target.dataset.k;
+    if (!k) return;
+    clearTimeout(t);
+    const val = e.target.type === "checkbox" ? (e.target.checked ? "1" : "") : e.target.value;
+    t = setTimeout(() => set(k, val), e.target.type === "number" ? 250 : 0);
+  });
+  panel.querySelector("#f-clear").onclick = () => { setParams(new URLSearchParams()); renderAll(el); };
+  panel.querySelector("#f-saved").onchange = (e) => {
+    if (!e.target.value) return;
+    setParams(new URLSearchParams(JSON.parse(e.target.value)));
+    renderAll(el);
+  };
+  panel.querySelector("#f-save").onclick = async () => {
+    const name = prompt("اسم الفلتر (مثلاً: نافدة في الرئيسي)");
+    if (!name) return;
+    await api("/api/filters", { method: "POST", body: { name, state: Object.fromEntries(currentParams()) } });
+    loadSaved(el);
+  };
+  panel.querySelector("#f-del").onclick = async () => {
+    const sel = panel.querySelector("#f-saved");
+    const name = sel.selectedOptions[0]?.textContent;
+    if (!sel.value || !confirm(`حذف الفلتر «${name}»؟`)) return;
+    await api(`/api/filters/${encodeURIComponent(name)}`, { method: "DELETE" });
+    loadSaved(el);
+  };
+  loadSaved(el);
+}
+
+// ---------- table ----------
+let lastRows = [];
+function renderTable(el, { keepScroll = true } = {}) {
+  const p = currentParams();
+  const cols = columns(state.data.stores);
+  const sort = p.get("sort") || "status";
+  const dir = p.get("dir") || (sort === "status" ? "asc" : "desc");
+  lastRows = sortRows(applyFilters(state.data.rows, p), sort, dir);
+  const wrap = el.querySelector(".tablewrap");
+  const scroll = keepScroll ? wrap.scrollTop : 0;
+  const shown = lastRows.slice(0, 2000);
+  wrap.innerHTML = lastRows.length ? `<table><thead><tr>${cols.map((c) =>
+      `<th data-key="${c.key}" class="${c.key === sort ? "sorted " + dir : ""}" aria-sort="${c.key === sort ? (dir === "asc" ? "ascending" : "descending") : "none"}"><button type="button" class="th-sort" aria-label="ترتيب حسب ${esc(c.label)}">${esc(c.label)}</button></th>`).join("")}</tr></thead>
+    <tbody>${shown.map((r) => `<tr class="${state.changedCodes.has(r.code) ? "updated" : ""}">${cols.map((c) => c.cell(r)).join("")}</tr>`).join("")}</tbody></table>`
+    : `<div class="empty">${icon("search", 32)}لا توجد مواد تطابق الفلاتر</div>`;
+  wrap.scrollTop = scroll;
+  const totalQty = lastRows.reduce((a, r) => a + (r.abnormal ? 0 : r.total), 0);
+  el.querySelector("#count").textContent = fmt(lastRows.length);
+  el.querySelector("#k-qty").textContent = fmt(totalQty);
+  el.querySelector("#k-short").textContent = fmt(lastRows.filter((r) => r.status === "out" || r.status === "soon").length);
+  wrap.querySelectorAll("th[data-key]").forEach((th) => th.querySelector(".th-sort").onclick = () => {
+    const pp = currentParams();
+    const k = th.dataset.key;
+    const curDir = pp.get("dir") || (sort === "status" ? "asc" : "desc");
+    pp.set("dir", pp.get("sort") === k || (k === "status" && !pp.get("sort")) ? (curDir === "asc" ? "desc" : "asc") : (k === "name" || k === "days_left" ? "asc" : "desc"));
+    pp.set("sort", k);
+    setParams(pp);
+    renderTable(el);
+    el.querySelector(`.tablewrap th[data-key="${k}"] .th-sort`)?.focus();
+  });
+}
+
+function renderAll(el) {
+  const p = currentParams();
+  el.querySelector(".filters").innerHTML = panelHtml(p);
+  el.querySelector("#q").value = p.get("q") || "";
+  bindPanel(el, () => renderTable(el, { keepScroll: false }));
+  renderTable(el, { keepScroll: false });
+}
+
+function render(el) {
+  el.innerHTML = `
+    <header class="page-head">
+      <div class="ph-text"><h1 class="ph-title">المواد والأرصدة</h1><p class="ph-sub">كل المواد مع أرصدتها وسرعة بيعها — رتّب بالنقر على عنوان العمود</p></div>
+      <div class="ph-actions noprint">
+        <button id="export">${icon("sheet", 18)}<span>تصدير Excel</span></button>
+        <button id="print">${icon("printer", 18)}<span>طباعة</span></button>
+      </div>
+    </header>
+    <div class="items-layout">
+      <aside class="filters win noprint"></aside>
+      <section class="items-main">
+        <div class="printtitle">المواد والأرصدة — ${fmtDate(today())}</div>
+        <div class="kpis noprint">
+          <div class="win kpi"><span class="kpi-l">مجموع الكميات</span><span class="kpi-n fnum" id="k-qty">0</span></div>
+          <div class="win kpi c-soon"><span class="kpi-l">نافدة أو ستنفد</span><span class="kpi-n fnum" id="k-short">0</span></div>
+        </div>
+        <section class="win rep">
+          <div class="win-head"><h2>المواد</h2><span class="win-count" id="count">0</span></div>
+          <div class="rep-search noprint"><span class="rs-ic">${icon("search", 20)}</span>
+            <input class="search" id="q" type="search" aria-label="بحث في المواد بالاسم أو الباركود أو الرقم" placeholder="ابحث باسم المادة أو الباركود أو الرقم…" autocomplete="off"></div>
+          <div class="tablewrap"></div>
+        </section>
+      </section>
+    </div>`;
+  const q = el.querySelector("#q");
+  let t;
+  q.addEventListener("input", () => {
+    clearTimeout(t);
+    t = setTimeout(() => {
+      const p = currentParams();
+      if (q.value.trim()) p.set("q", q.value); else p.delete("q");
+      setParams(p);
+      renderTable(el, { keepScroll: false });
+    }, 120);
+  });
+  el.querySelector("#export").onclick = () => {
+    const cols = columns(state.data.stores);
+    exportXlsx("المواد والأرصدة", cols.map((c) => c.label), lastRows.map((r) => cols.map((c) => c.x(r))));
+  };
+  el.querySelector("#print").onclick = () => window.print();
+  const wrap = el.querySelector(".tablewrap");
+  wrap.addEventListener("click", (e) => { if (e.target.closest(".supsel")) e.stopPropagation(); });
+  wrap.addEventListener("change", async (e) => {
+    const sel = e.target.closest("[data-sup]"); if (!sel) return;
+    const code = Number(sel.dataset.sup);
+    let v;
+    if (sel.value === "new") {
+      const name = prompt("اسم المورد الجديد:")?.trim();
+      if (!name) return renderTable(el);
+      try { v = await addSupplier(name); } catch (err) { toast(err.message); return renderTable(el); }
+    } else v = sel.value === "" ? null : Number(sel.value);
+    try {
+      await setItemSupplier(code, v);
+      const row = state.data.rows.find((r) => r.code === code);
+      toast(v == null ? `أُزيل مورد «${row?.name || code}»` : `مورد «${row?.name || code}»: ${supplierName(v)}`);
+      if (sel.value === "new") renderTable(el);
+    } catch (err) { toast(err.message); renderTable(el); }
+  });
+  // suppliers load/change elsewhere (settings, startup): redraw so every picker lists them
+  let sig = state.suppliers.map((x) => x.id + x.name).join("|");
+  el._off?.();
+  el._off = onShortage(() => {
+    const now = state.suppliers.map((x) => x.id + x.name).join("|");
+    if (now !== sig && document.contains(wrap)) { sig = now; renderTable(el); }
+  });
+  renderAll(el);
+  q.focus();
+}
+
+export default {
+  render,
+  onData: (el) => renderTable(el),
+  onParams: (el) => renderAll(el),
+};
