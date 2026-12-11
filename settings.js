@@ -1,6 +1,6 @@
 // الإعدادات — locked with a code (رمز الدخول). Holds the stock settings, the suppliers list and the code itself.
-import { api, getJSON, esc, toast, loadSuppliers, state, REPORTS, loadReportLock, lockReports } from "../core.js";
-import { icon } from "../icons.js";
+import { api, getJSON, esc, toast, loadSuppliers, state, REPORTS, loadReportLock, lockReports } from "./core.js";
+import { icon } from "./icons.js";
 
 const FIELDS = [
   ["rate_days", "عدد الأيام لحساب سرعة البيع", "يحسب البيع اليومي من مبيعات آخر كم يوم"],

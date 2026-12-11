@@ -1,5 +1,5 @@
-import { state, getJSON, STATUS, STATUS_ORDER, fmt, esc } from "../core.js";
-import { icon } from "../icons.js";
+import { state, getJSON, STATUS, STATUS_ORDER, fmt, esc } from "./core.js";
+import { icon } from "./icons.js";
 
 const CARD_SUB = {
   negative: "تحتاج تصحيح في سبيدو",

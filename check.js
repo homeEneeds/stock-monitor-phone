@@ -1,5 +1,5 @@
-import { getJSON, fmt, esc } from "../core.js";
-import { icon } from "../icons.js";
+import { getJSON, fmt, esc } from "./core.js";
+import { icon } from "./icons.js";
 
 async function run(el) {
   const box = el.querySelector("#res");

@@ -1,8 +1,8 @@
 // كلف — value of the stock on hand at cost price, overall or per store.
 // Prices come from /api/costs (kept apart from /api/items so a locked report stays closed on the server too).
-import { state, api, esc, exportXlsx, fmtDate, today, reportPass, lockReports, needsReportPass, loadReportLock, setParams } from "../core.js";
-import { normalize } from "../normalize.js";
-import { icon } from "../icons.js";
+import { state, api, esc, exportXlsx, fmtDate, today, reportPass, lockReports, needsReportPass, loadReportLock, setParams } from "./core.js";
+import { normalize } from "./normalize.js";
+import { icon } from "./icons.js";
 
 // Money is shown in full (no "1.2M"): these totals are read as amounts.
 const NF = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });

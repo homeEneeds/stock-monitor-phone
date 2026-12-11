@@ -1,5 +1,5 @@
-import { getJSON, fmt, esc, fmtDate, exportXlsx, today, localISO, parseHash, setParams } from "../core.js";
-import { icon } from "../icons.js";
+import { getJSON, fmt, esc, fmtDate, exportXlsx, today, localISO, parseHash, setParams } from "./core.js";
+import { icon } from "./icons.js";
 
 const TYPES = [[2, "بيع"], [1, "مرتجع بيع"], [21, "شراء"], [22, "مرتجع شراء"], [4, "نقل مخزني"], [25, "تلف"], [24, "تصحيح"]];
 const GROUPS = { item: "حسب المادة", day: "حسب اليوم", store: "حسب المخزن" };

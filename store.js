@@ -1,7 +1,7 @@
 // المواد — the simple main screen: search, open a store, add to the shortage list.
-import { state, STATUS, fmt, esc, fmtDate, parseHash, setParams, toggleShortage, onShortage, addShortage, toast, api, orderedStores, idleDays, isStagnant, supplierName } from "../core.js";
-import { normalize } from "../normalize.js";
-import { icon } from "../icons.js";
+import { state, STATUS, fmt, esc, fmtDate, parseHash, setParams, toggleShortage, onShortage, addShortage, toast, api, orderedStores, idleDays, isStagnant, supplierName } from "./core.js";
+import { normalize } from "./normalize.js";
+import { icon } from "./icons.js";
 
 const PAGE = 150;
 const norms = new WeakMap();

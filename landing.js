@@ -1,6 +1,6 @@
 // الواجهة الرئيسية — «رفوف»: one wide shelf row per store (all stores first, the stagnant row last). Same links as before.
-import { state, fmt, esc, orderedStores, isStagnant } from "../core.js";
-import { icon } from "../icons.js";
+import { state, fmt, esc, orderedStores, isStagnant } from "./core.js";
+import { icon } from "./icons.js";
 
 const ICONS = { all: "layers", 0: "store", 1: "boxes", 2: "boxes", 3: "store", stagnant: "clock" };
 

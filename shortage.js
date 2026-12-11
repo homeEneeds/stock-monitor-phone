@@ -1,7 +1,7 @@
 // قائمة النواقص — the list the user writes to reorder, filtered and sent per supplier (المورد).
 import { state, api, fmt, esc, fmtDate, today, exportXlsx, addShortage, removeShortage, loadShortage, onShortage, toast, STATUS,
-  supplierName, addSupplier, chip } from "../core.js";
-import { icon } from "../icons.js";
+  supplierName, addSupplier, chip } from "./core.js";
+import { icon } from "./icons.js";
 
 const NONE = "none";
 let supFilter = "";   // "" = all suppliers, NONE = entries without a supplier, else a supplier id (as text)

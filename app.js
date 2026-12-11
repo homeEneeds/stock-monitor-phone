@@ -1,17 +1,17 @@
 // Router, live polling and data loading.
 import { state, getJSON, parseHash, loadShortage, loadSuppliers, toast, esc, REPORTS, loadReportLock, needsReportPass, unlockReports, lockReports } from "./core.js";
-import home from "./screens/landing.js";
-import store from "./screens/store.js";
-import overview from "./screens/overview.js";
-import shortage from "./screens/shortage.js";
-import items from "./screens/items.js";
-import soon from "./screens/soon.js";
-import item from "./screens/item.js";
-import moves from "./screens/moves.js";
-import settings from "./screens/settings.js";
-import check from "./screens/check.js";
-import costs from "./screens/costs.js";
-import trade from "./screens/trade.js";
+import home from "./landing.js";
+import store from "./store.js";
+import overview from "./overview.js";
+import shortage from "./shortage.js";
+import items from "./items.js";
+import soon from "./soon.js";
+import item from "./item.js";
+import moves from "./moves.js";
+import settings from "./settings.js";
+import check from "./check.js";
+import costs from "./costs.js";
+import trade from "./trade.js";
 import { icon } from "./icons.js";
 
 const SCREENS = { home, store, overview, shortage, items, soon, item, moves, settings, check, costs, trade };

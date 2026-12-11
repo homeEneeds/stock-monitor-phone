@@ -1,9 +1,9 @@
 // البيع والشراء — what sold and what was bought in a period, and whether buying keeps pace with selling.
 // Data from /api/trade (behind the report password when this report is locked).
 import { state, api, esc, exportXlsx, fmtDate, localISO, today, reportPass, lockReports, needsReportPass, loadReportLock,
-  setParams, itemSupplierOf, supplierName } from "../core.js";
-import { normalize } from "../normalize.js";
-import { icon } from "../icons.js";
+  setParams, itemSupplierOf, supplierName } from "./core.js";
+import { normalize } from "./normalize.js";
+import { icon } from "./icons.js";
 
 const NF = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 const NF0 = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });

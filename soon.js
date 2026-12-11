@@ -1,5 +1,5 @@
-import { state, STATUS, fmt, numCell, esc, chip, fmtDate, exportXlsx, today } from "../core.js";
-import { icon } from "../icons.js";
+import { state, STATUS, fmt, numCell, esc, chip, fmtDate, exportXlsx, today } from "./core.js";
+import { icon } from "./icons.js";
 
 const RANK = { out: 0, soon: 1, low: 2 };
 

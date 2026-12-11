@@ -1,5 +1,5 @@
-import { state, api, getJSON, fmt, esc, chip, fmtDate, exportXlsx, toggleShortage, onShortage } from "../core.js";
-import { icon } from "../icons.js";
+import { state, api, getJSON, fmt, esc, chip, fmtDate, exportXlsx, toggleShortage, onShortage } from "./core.js";
+import { icon } from "./icons.js";
 
 const TYPES = [[2, "بيع"], [1, "مرتجع بيع"], [21, "شراء"], [22, "مرتجع شراء"], [4, "نقل"], [25, "تلف"], [24, "تصحيح"], [0, "رصيد أولي"]];
 

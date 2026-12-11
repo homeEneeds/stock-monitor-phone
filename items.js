@@ -1,7 +1,7 @@
 import { state, api, getJSON, STATUS, STATUS_ORDER, fmt, numCell, esc, chip, fmtDate, exportXlsx, setParams, today, localISO,
-  toast, itemSupplierOf, setItemSupplier, supplierName, addSupplier, onShortage } from "../core.js";
-import { normalize } from "../normalize.js";
-import { icon } from "../icons.js";
+  toast, itemSupplierOf, setItemSupplier, supplierName, addSupplier, onShortage } from "./core.js";
+import { normalize } from "./normalize.js";
+import { icon } from "./icons.js";
 
 // ---------- filtering (pure: rows + params -> rows) ----------
 const norms = new WeakMap();
