@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>مراقب المخازن — الهاتف</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='2'%20fill='%23ff5a1f'/%3E%3Cpath%20d='M9.5%2011H18a4.5%204.5%200%200%201%204.5%204.5V16a6%206%200%200%201-6%206H9'%20fill='none'%20stroke='%232a2119'%20stroke-width='3'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="simple.css">
+</head>
+<body>
+  <aside class="rail">
+    <a class="brand" href="#/home" aria-label="مراقب المخازن — الصفحة الرئيسية">
+      <svg class="mark" width="36" height="36" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect class="mk-bg" width="32" height="32" rx="2"/><path class="mk-stroke" d="M9.5 11H18a4.5 4.5 0 0 1 4.5 4.5V16a6 6 0 0 1-6 6H9" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="brand-text"><span class="brand-name">مراقب المخازن</span><span class="brand-sub">مربوط بسبيدو</span></span>
+    </a>
+    <nav class="tabs" id="tabs" aria-label="التنقل الرئيسي">
+      <div class="tab-group" aria-hidden="true">كل يوم</div>
+      <a href="#/home" data-route="home"><span class="ic-slot" data-icon="store"></span><span class="ic-lbl">المخازن</span></a>
+      <a href="#/shortage" data-route="shortage"><span class="ic-slot" data-icon="list"></span><span class="ic-lbl">النواقص</span><span class="badge" id="short-count">0</span></a>
+      <div class="tab-sep" aria-hidden="true"></div><div class="tab-group" aria-hidden="true">تقارير</div>
+      <a href="#/overview" data-route="overview"><span class="ic-slot" data-icon="chart"></span><span class="ic-lbl">نظرة عامة</span></a>
+      <a href="#/items" data-route="items"><span class="ic-slot" data-icon="table"></span><span class="ic-lbl">كل المواد</span></a>
+      <a href="#/soon" data-route="soon"><span class="ic-slot" data-icon="clock"></span><span class="ic-lbl">قريبة النفاد</span></a>
+      <a href="#/moves" data-route="moves"><span class="ic-slot" data-icon="moves"></span><span class="ic-lbl">الحركات</span></a>
+      <a href="#/costs" data-route="costs"><span class="ic-slot" data-icon="coins"></span><span class="ic-lbl">كلف</span></a>
+      <a href="#/trade" data-route="trade"><span class="ic-slot" data-icon="trade"></span><span class="ic-lbl">البيع والشراء</span></a>
+      <div class="tab-sep" aria-hidden="true"></div><div class="tab-group" aria-hidden="true">أدوات</div>
+      <a href="#/check" data-route="check"><span class="ic-slot" data-icon="check-circle"></span><span class="ic-lbl">فحص البيانات</span></a>
+      <a href="#/settings" data-route="settings"><span class="ic-slot" data-icon="settings"></span><span class="ic-lbl">الإعدادات</span></a>
+    </nav>
+    <div class="rail-foot">
+      <div class="live" id="live" title="حالة الاتصال بسبيدو">
+        <span class="dot" id="live-dot"></span>
+        <span id="live-text">جارِ الاتصال…</span>
+      </div>
+      <button class="refresh" id="refresh" title="جلب آخر البيانات من سبيدو الآن (Alt+R)" aria-label="تحديث"><span class="ic-slot" data-icon="refresh" data-size="18"></span><span class="lbl">تحديث</span></button>
+    </div>
+  </aside>
+  <nav class="bottombar" id="bottombar" aria-label="التنقل السريع">
+    <a href="#/home" data-route="home"><span class="ic-slot" data-icon="store" data-size="22"></span><span>المخازن</span></a>
+    <a href="#/shortage" data-route="shortage"><span class="ic-slot" data-icon="list" data-size="22"></span><span>النواقص</span><span class="badge" id="short-count-m">0</span></a>
+    <a href="#/overview" data-route="overview"><span class="ic-slot" data-icon="chart" data-size="22"></span><span>نظرة عامة</span></a>
+    <button type="button" class="more-btn" id="more-btn" aria-expanded="false" aria-controls="more-sheet"><span class="ic-slot" data-icon="more" data-size="22"></span><span>المزيد</span></button>
+  </nav>
+  <div class="sheet-back" id="sheet-back" hidden></div>
+  <div class="sheet" id="more-sheet" role="dialog" aria-label="المزيد" hidden>
+    <h2>المزيد</h2>
+    <div class="tab-group" aria-hidden="true">تقارير</div>
+    <a href="#/items" data-route="items"><span class="ic-slot" data-icon="table"></span><span class="ic-lbl">كل المواد</span></a>
+    <a href="#/soon" data-route="soon"><span class="ic-slot" data-icon="clock"></span><span class="ic-lbl">قريبة النفاد</span></a>
+    <a href="#/moves" data-route="moves"><span class="ic-slot" data-icon="moves"></span><span class="ic-lbl">الحركات</span></a>
+    <a href="#/costs" data-route="costs"><span class="ic-slot" data-icon="coins"></span><span class="ic-lbl">كلف</span></a>
+    <a href="#/trade" data-route="trade"><span class="ic-slot" data-icon="trade"></span><span class="ic-lbl">البيع والشراء</span></a>
+    <div class="tab-group" aria-hidden="true">أدوات</div>
+    <a href="#/check" data-route="check"><span class="ic-slot" data-icon="check-circle"></span><span class="ic-lbl">فحص البيانات</span></a>
+    <a href="#/settings" data-route="settings"><span class="ic-slot" data-icon="settings"></span><span class="ic-lbl">الإعدادات</span></a>
+  </div>
+  <div class="banner" id="banner" hidden></div>
+  <main id="view"></main>
+  <div class="toast" id="toast" hidden></div>
+  <script src="cloud-config.js"></script>
+  <script src="cloud.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
