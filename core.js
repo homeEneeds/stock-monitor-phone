@@ -34,11 +34,11 @@ export const getJSON = async (path) => (await api(path)).json();
 // The password is held only while the locked report is open: leaving it (or reloading the page) asks for it again.
 // screens of each report an account may be given (الإعدادات -> المستخدمون)
 export const REPORT_ROUTES = { home: ["home", "store", "item"], shortage: ["shortage"], overview: ["overview"], items: ["items", "soon", "item"],
-  pricelist: ["pricelist", "item"], costs: ["costs"], moves: ["moves"], trade: ["trade"], check: ["check"] };
+  pricelist: ["pricelist", "item"], costs: ["costs"], moves: ["moves"], trade: ["trade"], check: ["check"], users: ["users"] };
 export function routeAllowed(route) {
   const me = state.me;
   if (!me || me.admin) return true;
-  if (route === "settings" || route === "users") return false;
+  if (route === "settings") return false;
   return (me.reports || []).some((rep) => (REPORT_ROUTES[rep] || []).includes(route));
 }
 export const REPORTS = { costs: "كلف", trade: "البيع والشراء", overview: "لوحة القيادة", items: "كل المواد", moves: "الحركات", check: "فحص البيانات" };

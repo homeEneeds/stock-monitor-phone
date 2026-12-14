@@ -8,7 +8,7 @@
   const realFetch = window.fetch.bind(window);
   let snap = null, snapAt = 0;
   // screens each phone user may open (set on the shop PC: الإعدادات -> مستخدمو الهاتف); the database enforces it too
-  const ROUTES = { home: ["home", "store", "item"], shortage: ["shortage"], overview: ["overview"], items: ["items", "soon"], pricelist: ["pricelist"], costs: ["costs"] };
+  const ROUTES = { home: ["home", "store", "item"], shortage: ["shortage"], overview: ["overview"], items: ["items", "soon"], pricelist: ["pricelist"], costs: ["costs"], users: ["users"] };
   let allowed = null;   // list of report names, once loaded
   let opts = { show_filters: true, start_report: null };
 
@@ -138,6 +138,14 @@
       case "/api/suppliers": return json(200, get("suppliers") || []);
       case "/api/item-suppliers": return json(200, get("item_suppliers") || []);
       case "/api/costs": return json(200, get("prices") || []);
+      case "/api/usage": {   // the snapshot holds 90 days; the screen asks for 7, 30 or 90
+        const u = get("usage");
+        if (!u) return json(503, { detail: "لم يصل سجل المستخدمين من كمبيوتر المحل بعد" });
+        const days = Number(new URLSearchParams(path.split("?")[1] || "").get("days")) || 30;
+        const d = new Date(Date.now() - (days - 1) * 86400000);
+        const since = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        return json(200, { ...u, days, rows: u.rows.filter((r) => r.day >= since) });
+      }
       case "/api/settings": return json(200, get("items")?.settings || {});
       case "/api/report-lock": return json(200, { set: false, locked: [] });   // the sign-in protects the whole copy
       case "/api/filters": return json(200, []);
@@ -184,7 +192,7 @@
 
   // screens that need the shop PC directly are hidden here
   const st = document.createElement("style");
-  st.textContent = `a[data-route="moves"],a[data-route="trade"],a[data-route="check"],a[data-route="settings"],a[data-route="users"],#who{display:none!important}
+  st.textContent = `a[data-route="moves"],a[data-route="trade"],a[data-route="check"],a[data-route="settings"],#who,#u-export{display:none!important}
     #refresh{display:none!important}
     .addbtn,#clear,.shortlist .rm,#sugg,.supcell .supsel{display:none!important}
     .supcell .printonly{display:inline!important}
