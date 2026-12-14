@@ -27,10 +27,17 @@ async function loadItem(el, r, f, t, types) {
     el.querySelector("#k-n").textContent = fmt(rows.length);
     el.querySelector("#count").textContent = rows.length;
     el.querySelector("#res-title").textContent = `حركات «${r.name}»`;
-    box.innerHTML = rows.length ? `<table><thead><tr><th>التاريخ</th><th>النوع</th><th>رقم المستند</th><th>المخزن</th><th>وارد</th><th>صادر</th><th>الرصيد بعدها</th></tr></thead><tbody>
+    const sp = rows.filter((m) => m.sale_price != null && m.qty_out), bp = rows.find((m) => m.buy_price != null && m.qty_in);
+    const avgSale = sp.length ? sp.reduce((a, m) => a + m.sale_price * m.qty_out, 0) / sp.reduce((a, m) => a + m.qty_out, 0) : null;
+    el.querySelector("#mv-prices").hidden = false;
+    el.querySelector("#mv-prices").innerHTML = `<span>متوسط سعر البيع في الفترة: <b class="num">${avgSale != null ? fmt(Math.round(avgSale)) : "—"}</b></span>
+      <span>آخر سعر شراء: <b class="num">${bp ? fmt(bp.buy_price) : "—"}</b>${bp ? ` <small>(${fmtDate(bp.date)})</small>` : ""}</span>
+      <span>سعر البيع الحالي: <b class="num">${r.sale_price != null ? fmt(r.sale_price) : "—"}</b></span>`;
+    box.innerHTML = rows.length ? `<table><thead><tr><th>التاريخ</th><th>النوع</th><th>رقم المستند</th><th>المخزن</th><th>وارد</th><th>صادر</th><th>سعر البيع</th><th>سعر الشراء</th><th>الرصيد بعدها</th></tr></thead><tbody>
       ${rows.map((m) => `<tr><td>${fmtDate(m.date)}${m.time ? `<div class="sub">${m.time}</div>` : ""}</td>
         <td><span class="mv-type t-${m.b_code}">${esc(m.type_name)}</span></td><td class="num">${m.bill ?? "—"}</td><td>${esc(m.store_name || "")}</td>
         <td class="num qty-in">${m.qty_in ? fmt(m.qty_in) : ""}</td><td class="num qty-out">${m.qty_out ? fmt(m.qty_out) : ""}</td>
+        <td class="num price-sale">${m.sale_price != null ? fmt(m.sale_price) : ""}</td><td class="num price-buy">${m.buy_price != null ? fmt(m.buy_price) : ""}</td>
         <td class="num ${m.running < 0 ? "neg" : ""}">${fmt(m.running)}</td></tr>`).join("")}</tbody></table>`
       : `<div class="empty">${icon("moves", 32)}لا حركات على هذه المادة في الفترة المحددة</div>`;
   } catch (e) { box.innerHTML = `<div class="empty neg">${esc(e.message)}</div>`; }
@@ -49,6 +56,7 @@ async function load(el) {
   el.querySelector(".fld-group").hidden = !!it;
   if (it) return loadItem(el, it, f, t, types);
   el.querySelector("#res-title").textContent = "النتائج";
+  el.querySelector("#mv-prices").hidden = true;
   const box = el.querySelector(".tablewrap");
   box.innerHTML = `<div class="empty">جارِ التحميل…</div>`;
   try {
@@ -109,6 +117,7 @@ function render(el) {
     </div>
     <section class="win rep">
       <div class="win-head"><h2 id="res-title">النتائج</h2><span class="win-count" id="count">0</span></div>
+      <div class="mv-prices" id="mv-prices" hidden></div>
       <div class="tablewrap"></div>
     </section>`;
   const setRange = (f, t) => { el.querySelector("#mv-from").value = f; el.querySelector("#mv-to").value = t; load(el); };
@@ -117,7 +126,7 @@ function render(el) {
   el.querySelector("#mv-month").onclick = () => setRange(first, today());
   ["mv-from", "mv-to", "mv-group"].forEach((id) => el.querySelector("#" + id).onchange = () => load(el));
   const itemInput = el.querySelector("#mv-item");
-  const pre = itemOf(Number(p.get("item")));
+  const pre = p.get("item") ? itemOf(Number(p.get("item"))) : null;
   if (pre) itemInput.value = `${pre.name} #${pre.code}`;
   itemInput.addEventListener("change", () => load(el));
   itemInput.addEventListener("keydown", (e) => { if (e.key === "Enter") load(el); });
@@ -125,8 +134,8 @@ function render(el) {
   el.querySelector("#mv-types").onclick = (e) => { const b = e.target.closest(".pill"); if (b) { b.classList.toggle("on"); load(el); } };
   el.querySelector("#mv-export").onclick = () => {
     const it = pickedItem(el);
-    if (it) return exportXlsx(`حركات ${it.name}`.slice(0, 28), ["التاريخ", "الوقت", "النوع", "رقم المستند", "المخزن", "وارد", "صادر", "الرصيد بعدها"],
-      (el._moves || []).map((m) => [m.date, m.time, m.type_name, m.bill, m.store_name, m.qty_in, m.qty_out, m.running]));
+    if (it) return exportXlsx(`حركات ${it.name}`.slice(0, 28), ["التاريخ", "الوقت", "النوع", "رقم المستند", "المخزن", "وارد", "صادر", "سعر البيع", "سعر الشراء", "الرصيد بعدها"],
+      (el._moves || []).map((m) => [m.date, m.time, m.type_name, m.bill, m.store_name, m.qty_in, m.qty_out, m.sale_price, m.buy_price, m.running]));
     exportXlsx("الحركات", ["البند", "مباع", "مشترى", "وارد", "صادر", "عدد الحركات"],
       (el._rows || []).map((r) => [r.name || r.key, r.sold, r.bought, r.qty_in, r.qty_out, r.n]));
   };

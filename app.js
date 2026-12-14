@@ -1,5 +1,5 @@
 // Router, live polling and data loading.
-import { state, getJSON, parseHash, loadShortage, loadSuppliers, toast, esc, REPORTS, loadReportLock, needsReportPass, unlockReports, lockReports } from "./core.js";
+import { state, getJSON, parseHash, loadShortage, loadSuppliers, toast, esc, REPORTS, loadReportLock, needsReportPass, unlockReports, lockReports, routeAllowed } from "./core.js";
 import home from "./landing.js";
 import store from "./store.js";
 import overview from "./overview.js";
@@ -13,9 +13,10 @@ import check from "./check.js";
 import costs from "./costs.js";
 import trade from "./trade.js";
 import pricelist from "./pricelist.js";
+import users from "./users.js";
 import { icon } from "./icons.js";
 
-const SCREENS = { home, store, overview, shortage, items, soon, item, moves, settings, check, costs, trade, pricelist };
+const SCREENS = { home, store, overview, shortage, items, soon, item, moves, settings, check, costs, trade, pricelist, users };
 const view = document.getElementById("view");
 const banner = document.getElementById("banner");
 const liveDot = document.getElementById("live-dot");
@@ -68,6 +69,7 @@ function setDb(ok, msg) {
 
 function renderRoute() {
   if (parseHash().route === "soon") { history.replaceState(null, "", "#/items?view=soon"); }   // «قريبة النفاد» now lives in «كل المواد»
+  if (!routeAllowed(parseHash().route)) { location.hash = "#/" + firstRoute(); return; }
   const { route } = parseHash();
   const screen = SCREENS[route] || home;
   const tab = route === "item" || route === "store" ? "home" : route;
@@ -186,8 +188,87 @@ refreshBtn.onclick = async () => {
 // F5-style shortcut that keeps the screen: Ctrl+R / F5 would reload the whole page, so offer Alt+R.
 window.addEventListener("keydown", (e) => { if (e.altKey && (e.key === "r" || e.key === "ر")) refreshBtn.click(); });
 
+// ---------- sign-in on the PC (الدخول بحساب): asked only when the owner turned it on in settings ----------
+function firstRoute() {
+  const me = state.me;
+  if (!me || me.admin) return "home";
+  const rep = me.start_report || me.reports?.[0];
+  return rep || "home";
+}
+function showLogin() {
+  if (document.getElementById("pc-login")) return;
+  clearTimeout(pollTimer);
+  const box = document.createElement("div");
+  box.id = "pc-login";
+  box.innerHTML = `<form class="win lockbox" aria-labelledby="pl-title">
+      <div class="win-head"><span class="lock-chip">${icon("lock", 16)}</span><h2 id="pl-title">مراقب المخازن — تسجيل الدخول</h2></div>
+      <div class="win-body">
+        <div class="f"><label for="pl-user">اسم المستخدم</label><input id="pl-user" autocomplete="username" autocapitalize="none" spellcheck="false" dir="ltr" required></div>
+        <div class="f"><label for="pl-pass">كلمة السر</label><input id="pl-pass" type="password" autocomplete="current-password" required></div>
+        <button class="primary" type="submit">${icon("unlock", 18)}<span>دخول</span></button>
+        <div id="pl-msg" class="neg" role="alert"></div>
+        <p class="sub lock-hint">المدير: اسم المستخدم <b dir="ltr">admin</b> وكلمة السر هي رمز الإعدادات.</p>
+      </div></form>`;
+  document.body.append(box);
+  const form = box.querySelector("form");
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = form.querySelector("button"); btn.disabled = true;
+    try {
+      const res = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: form.querySelector("#pl-user").value, password: form.querySelector("#pl-pass").value }) });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.detail || "تعذر الدخول");
+      sessionStorage.setItem("sm_fresh", "1");
+      location.hash = ""; location.reload();
+    } catch (err) { form.querySelector("#pl-msg").textContent = err.message; btn.disabled = false; }
+  };
+  box.querySelector("#pl-user").focus();
+}
+window.__showLogin = showLogin;
+
+function applyAccount() {
+  const me = state.me;
+  let st = document.getElementById("acct-style");
+  if (!st) { st = document.createElement("style"); st.id = "acct-style"; document.head.append(st); }
+  const hide = [...new Set([...document.querySelectorAll("a[data-route]")].map((a) => a.dataset.route))].filter((r) => !routeAllowed(r));
+  st.textContent = hide.map((r) => `a[data-route="${r}"]`).join(",") + (hide.length ? "{display:none!important}" : "")
+    + (routeAllowed("shortage") ? "" : "#short-count,#short-count-m{display:none!important}");
+  // a menu heading with none of its links left is hidden too
+  document.querySelectorAll(".tab-group").forEach((g) => {
+    let n = g.nextElementSibling, any = false;
+    while (n && !n.classList.contains("tab-group") && !n.classList.contains("tab-sep")) { if (n.matches("a[data-route]") && routeAllowed(n.dataset.route)) any = true; n = n.nextElementSibling; }
+    g.style.display = any ? "" : "none";
+    const sep = g.previousElementSibling;
+    if (sep?.classList.contains("tab-sep")) sep.style.display = any ? "" : "none";
+  });
+  if (!me) return;
+  const foot = document.querySelector(".rail-foot");
+  const who = document.createElement("div");
+  who.id = "who";
+  who.innerHTML = `<span class="who-name">${icon("user", 16)}<span>${esc(me.label)}</span></span><button type="button" id="logout">خروج</button>`;
+  foot.prepend(who);
+  who.querySelector("#logout").onclick = async () => {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    location.hash = ""; location.reload();
+  };
+  if (sessionStorage.getItem("sm_fresh")) { sessionStorage.removeItem("sm_fresh"); location.hash = "#/" + firstRoute(); }
+  // usage log: one ping a minute while the page is on screen («المستخدمون» shows the hours)
+  const ping = () => { if (document.visibilityState === "visible") fetch("/api/auth/ping", { method: "POST" }).catch(() => {}); };
+  ping(); setInterval(ping, 60000);
+  document.addEventListener("visibilitychange", ping);
+}
+
 sessionStorage.removeItem("pin");   // a reload also locks the settings again
-loadShortage().catch(() => {});
-loadSuppliers().catch(() => {});
-loadReportLock().catch(() => {}).finally(renderRoute);
-poll();
+(async () => {
+  try {
+    const a = await getJSON("/api/auth/me");
+    if (a.required && !a.user) return showLogin();
+    state.me = a.user || null;
+  } catch { /* older server or offline: carry on */ }
+  applyAccount();
+  loadShortage().catch(() => {});
+  loadSuppliers().catch(() => {});
+  loadReportLock().catch(() => {}).finally(renderRoute);
+  poll();
+})();

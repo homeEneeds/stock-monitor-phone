@@ -16,7 +16,7 @@ const PIN_RE = /^[0-9]{4,8}$/;
 
 async function render(el) {
   const { set } = await getJSON("/api/pin");
-  if (set) {
+  if (set && !state.me?.admin) {   // the owner signed in with this code already
     const ok = sessionStorage.getItem("pin") &&
       (await fetch("/api/pin/check", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ pin: sessionStorage.getItem("pin") }) })).ok;
@@ -79,7 +79,7 @@ async function page(el, pinSet) {
         <div class="win-body"><form id="sf"></form></div>
       </section>
       <section class="win phone-win" aria-labelledby="h-phone">
-        <div class="win-head">${icon("user", 16)}<h2 id="h-phone">مستخدمو الهاتف</h2><span class="win-count" id="phone-count">…</span></div>
+        <div class="win-head">${icon("user", 16)}<h2 id="h-phone">المستخدمون</h2><span class="win-count" id="phone-count">…</span></div>
         <div class="win-body" id="phone-users"><div class="sub">جارِ التحميل…</div></div>
       </section>
       <section class="win" aria-labelledby="h-rlock">
@@ -217,19 +217,27 @@ async function phoneUsers(el) {
     el.querySelector("#phone-count").textContent = "—";
     return;
   }
-  const R = data.reports;
+  const R = data.reports, PC_ONLY = data.pc_only || [], DEV = data.devices || {};
   const options = (u) => `<div class="pu-opts">
+      <label class="pu-devices">يدخل من <select name="devices">${Object.entries(DEV).map(([k, l]) =>
+        `<option value="${k}" ${(u.devices || "phone") === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
       <label class="check"><input type="checkbox" name="filters" ${u.show_filters === false ? "" : "checked"}> إظهار الفلاتر في التقارير</label>
       <label class="pu-start">يفتح أولاً على <select name="start">${Object.entries(R).map(([k, l]) =>
         `<option value="${k}" ${u.start_report === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label></div>`;
   const ticks = (name, on) => `<fieldset class="report-locks"><legend class="sr-only">التقارير الظاهرة</legend>${Object.entries(R).map(([k, l]) =>
-    `<label class="check"><input type="checkbox" name="${name}" value="${k}" ${on.includes(k) ? "checked" : ""}> ${esc(l)}</label>`).join("")}</fieldset>`;
+    `<label class="check"><input type="checkbox" name="${name}" value="${k}" ${on.includes(k) ? "checked" : ""}> ${esc(l)}${PC_ONLY.includes(k) ? ` <small class="sub">(حاسوب)</small>` : ""}</label>`).join("")}</fieldset>`;
   el.querySelector("#phone-count").textContent = data.users.length;
   box.innerHTML = `
-    <p class="sub">كل مستخدم يدخل صفحة الهاتف باسمه وكلمة سره، ويرى التقارير المؤشَّرة له فقط. المنع في قاعدة البيانات نفسها، وليس إخفاءً للشاشة فقط.</p>
+    <form class="login-switch" id="pc-login-sw">
+      <label class="check"><input type="checkbox" name="on" ${data.login?.enabled ? "checked" : ""} ${data.login?.pin_set ? "" : "disabled"}>
+        <b>طلب الدخول بحساب على الحاسوب أيضاً</b></label>
+      <p class="sub">${data.login?.pin_set ? "عند التفعيل يطلب البرنامج اسم المستخدم وكلمة السر على كل حاسوب. المدير يدخل باسم <b dir=\"ltr\">admin</b> وكلمة سره هي رمز الإعدادات. الحساب الذي «يدخل من الهاتف فقط» لا يدخل على الحاسوب."
+        : "ضع رمز دخول للإعدادات أولاً — به يدخل المدير."}</p>
+    </form>
+    <p class="sub">كل مستخدم يدخل باسمه وكلمة سره، ويرى التقارير المؤشَّرة له فقط، ومن الأجهزة المختارة له. المنع في قاعدة البيانات نفسها، وليس إخفاءً للشاشة فقط.</p>
     <div class="phone-list">${data.users.map((u) => `
       <form class="phone-user" data-id="${u.id}" data-username="${esc(u.username)}">
-        <div class="pu-head"><b class="pu-name" dir="ltr">${esc(u.username)}</b>
+        <div class="pu-head"><b class="pu-name" dir="ltr">${esc(u.username)}</b><span class="pu-dev">${esc(DEV[u.devices] || "")}</span>
           <span class="sub">${u.last_sign_in ? "آخر دخول " + esc(u.last_sign_in.slice(0, 10).split("-").reverse().join("/")) : "لم يدخل بعد"}</span></div>
         ${ticks("rep", u.reports)}
         ${options(u)}
@@ -252,12 +260,23 @@ async function phoneUsers(el) {
       <div class="form-actions"><button class="primary" type="submit">${icon("plus", 18)}<span>إضافة المستخدم</span></button><span id="pu-msg" role="status"></span></div>
     </form>`;
   const picked = (f) => [...f.querySelectorAll('input[name="rep"]:checked')].map((x) => x.value);
-  const extras = (f) => ({ show_filters: f.querySelector('input[name="filters"]').checked, start_report: f.querySelector('select[name="start"]').value });
+  const extras = (f) => ({ show_filters: f.querySelector('input[name="filters"]').checked, start_report: f.querySelector('select[name="start"]').value,
+                           devices: f.querySelector('select[name="devices"]').value });
+  const sw = box.querySelector("#pc-login-sw input");
+  sw.onchange = async () => {
+    if (sw.checked && !confirm("سيُطلب الدخول بحساب على الحاسوب من الآن.\nالمدير: اسم المستخدم admin وكلمة السر رمز الإعدادات.\nمتابعة؟")) { sw.checked = false; return; }
+    try { await api("/api/auth/required", { method: "PUT", body: { on: sw.checked } }); toast(sw.checked ? "فُعّل الدخول بحساب على الحاسوب" : "أُلغي طلب الدخول على الحاسوب");
+      if (sw.checked) setTimeout(() => location.reload(), 900); }
+    catch (err) { sw.checked = !sw.checked; fail(err); }
+  };
   const fail = (err) => { if (/رمز/.test(err.message)) authError(el, err); else toast(err.message); };
   box.querySelectorAll("form.phone-user[data-id]").forEach((f) => {
     f.onsubmit = async (e) => {
       e.preventDefault();
-      try { await api(`/api/phone-users/${f.dataset.id}/reports`, { method: "PUT", body: { username: f.dataset.username, reports: picked(f), ...extras(f) } }); toast(`حُفظت إعدادات ${f.dataset.username}`); }
+      try {
+        const r = await (await api(`/api/phone-users/${f.dataset.id}/reports`, { method: "PUT", body: { username: f.dataset.username, reports: picked(f), ...extras(f) } })).json();
+        toast(r.note ? `حُفظت على الحاسوب — ${r.note}` : `حُفظت إعدادات ${f.dataset.username}`);
+      }
       catch (err) { fail(err); }
     };
     const newPassword = async () => {

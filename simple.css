@@ -591,3 +591,29 @@ body { font-weight: 500; -webkit-font-smoothing: antialiased; }
 }
 .dlist.rank li a { grid-template-columns: 18px minmax(0, 2.2fr) minmax(36px, 0.6fr) auto auto; }
 .dlist.rank .dl-p { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+.mv-prices { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-6); padding: var(--s-3) var(--s-4); border-bottom: 1px solid var(--rule); font-size: var(--fs-13); background: var(--surface-2); }
+.mv-prices b { font-size: var(--fs-16); }
+.mv-prices small { color: var(--muted); }
+td.price-sale { color: var(--lime-ink, var(--ink)); font-weight: 700; }
+td.price-buy { color: var(--muted-ink, var(--ink-2)); font-weight: 700; }
+
+/* ---------- الدخول بحساب + المستخدمون ---------- */
+#pc-login { position: fixed; inset: 0; z-index: 100; background: var(--paper); overflow: auto; padding: var(--s-4); display: grid; place-items: start center; }
+#pc-login form { margin-top: 12vh; width: min(380px, 100%); }
+#pc-login .win-body { display: flex; flex-direction: column; gap: var(--s-3); }
+#who { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); margin-bottom: var(--s-2); font-size: var(--fs-13); }
+#who .who-name { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#who #logout { min-height: 30px; padding: 0 10px; font-size: var(--fs-12); box-shadow: none; }
+tr.u-row { cursor: pointer; }
+tr.u-row:hover, tr.u-row.open { background: var(--surface-2); }
+tr.u-detail > td { background: var(--surface-2); padding: var(--s-3) var(--s-4) var(--s-4); }
+table.u-days { width: auto; min-width: 520px; background: var(--surface); }
+.u-st { display: inline-block; padding: 1px 8px; font-size: var(--fs-12); font-weight: 700; border: 2px solid currentColor; }
+.u-st.on { color: var(--ok, #2f7d32); }
+.u-st.off { color: var(--muted); }
+.u-hint { margin-inline-start: auto; font-size: var(--fs-12); }
+.u-pin { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); padding: var(--s-5); }
+.pu-devices { display: inline-flex; align-items: center; gap: var(--s-2); }
+.login-switch { padding: var(--s-3) var(--s-4); margin-bottom: var(--s-4); border: 2px solid var(--ink); background: var(--surface-2); }
+.login-switch .sub { margin: var(--s-1) 0 0; }
+.pu-dev { font-size: var(--fs-12); font-weight: 700; padding: 1px 8px; background: var(--surface-2); border: 1px solid var(--rule); }

@@ -41,11 +41,15 @@
   async function loadAccess() {
     const t = await token();
     if (!t) return null;
-    let r = await realFetch(`${C.url}/rest/v1/phone_access?select=reports,show_filters,start_report`, { headers: { apikey: C.anonKey, Authorization: `Bearer ${t}` } });
-    if (r.status === 400) r = await realFetch(`${C.url}/rest/v1/phone_access?select=reports`, { headers: { apikey: C.anonKey, Authorization: `Bearer ${t}` } });   // before the options were added
+    const r = await realFetch(`${C.url}/rest/v1/phone_access?select=*`, { headers: { apikey: C.anonKey, Authorization: `Bearer ${t}` } });
     if (!r.ok) return [];
     const rows = await r.json();
-    allowed = rows[0]?.reports || [];
+    if (rows[0]?.devices === "pc") {   // this account may sign in on the shop PC only
+      dropSession(); showLogin("هذا الحساب مسموح له بالدخول من الحاسوب فقط");
+      return [];
+    }
+    allowed = (rows[0]?.reports || []).filter((rep) => ROUTES[rep] || rep === "soon");   // PC-only reports are not on the phone
+    startUsage();
     opts = { show_filters: rows[0]?.show_filters !== false, start_report: rows[0]?.start_report || null };
     if (allowed.includes("soon") && !allowed.includes("items")) allowed.push("items");   // «قريبة النفاد» is now inside «كل المواد»
     if (opts.start_report === "soon") opts.start_report = "items";
@@ -88,6 +92,18 @@
     const railLink = tabs?.querySelector(`a[data-route="${rep}"]`);
     if (railLink) tabs.prepend(railLink);
   }
+  // usage log: one call a minute while the page is on screen (the shop PC shows it in «المستخدمون»)
+  let usageTimer = null;
+  function startUsage() {
+    if (usageTimer) return;
+    const tick = async () => {
+      if (document.visibilityState !== "visible") return;
+      const t = await token();
+      if (t) realFetch(`${C.url}/rest/v1/rpc/touch_usage`, { method: "POST", headers: { apikey: C.anonKey, Authorization: `Bearer ${t}`, "Content-Type": "application/json" }, body: "{}" }).catch(() => {});
+    };
+    tick(); usageTimer = setInterval(tick, 60000);
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") tick(); });
+  }
   window.addEventListener("hashchange", () => { if (allowed && !routeAllowed(routeOf())) location.hash = "#/" + ((opts.start_report && allowed.includes(opts.start_report)) ? opts.start_report : (allowed[0] || "home")); });
 
   async function loadSnapshot(force) {
@@ -108,8 +124,10 @@
     const path = url.startsWith("/api/") ? url : null;
     if (!path) return realFetch(input, init);
     const method = (init.method || "GET").toUpperCase();
-    if (method !== "GET") return json(403, { detail: READ_ONLY });
     const route = path.split("?")[0];
+    if (route === "/api/auth/me") return json(200, { required: false, user: null, cloud: true });   // the phone has its own sign-in
+    if (route === "/api/auth/ping") return json(200, { ok: true });
+    if (method !== "GET") return json(403, { detail: READ_ONLY });
     let s;
     try { s = await loadSnapshot(route === "/api/marker"); } catch (e) { return json(503, { detail: e.message }); }
     const get = (k) => s[k]?.data;
@@ -129,7 +147,7 @@
   };
 
   // ---------- sign-in screen ----------
-  function showLogin() {
+  function showLogin(note) {
     if (document.getElementById("cloud-login")) return;
     const box = document.createElement("div");
     box.id = "cloud-login";
@@ -139,7 +157,7 @@
           <div class="f"><label for="cl-email">اسم المستخدم</label><input id="cl-email" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" dir="ltr" required></div>
           <div class="f"><label for="cl-pass">كلمة السر</label><input id="cl-pass" type="password" autocomplete="current-password" required></div>
           <button class="primary" type="submit">دخول</button>
-          <div id="cl-msg" class="neg" role="alert"></div>
+          <div id="cl-msg" class="neg" role="alert">${note || ""}</div>
         </div></form>`;
     box.style.cssText = "position:fixed;inset:0;z-index:100;background:var(--paper,#efe9df);overflow:auto;padding:16px";
     document.body.append(box);
@@ -166,7 +184,7 @@
 
   // screens that need the shop PC directly are hidden here
   const st = document.createElement("style");
-  st.textContent = `a[data-route="moves"],a[data-route="trade"],a[data-route="check"],a[data-route="settings"]{display:none!important}
+  st.textContent = `a[data-route="moves"],a[data-route="trade"],a[data-route="check"],a[data-route="settings"],a[data-route="users"],#who{display:none!important}
     #refresh{display:none!important}
     .addbtn,#clear,.shortlist .rm,#sugg,.supcell .supsel{display:none!important}
     .supcell .printonly{display:inline!important}

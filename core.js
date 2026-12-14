@@ -23,6 +23,7 @@ export async function api(path, opts = {}) {
   if (!res.ok) {
     let msg = res.statusText;
     try { msg = (await res.json()).detail || msg; } catch {}
+    if (res.status === 401 && msg === "login") { window.__showLogin?.(); msg = "سجّل الدخول أولاً"; }
     throw new Error(typeof msg === "string" ? msg : JSON.stringify(msg));
   }
   return res;
@@ -31,6 +32,15 @@ export const getJSON = async (path) => (await api(path)).json();
 
 // ---------- report lock (قفل التقارير) ----------
 // The password is held only while the locked report is open: leaving it (or reloading the page) asks for it again.
+// screens of each report an account may be given (الإعدادات -> المستخدمون)
+export const REPORT_ROUTES = { home: ["home", "store", "item"], shortage: ["shortage"], overview: ["overview"], items: ["items", "soon", "item"],
+  pricelist: ["pricelist", "item"], costs: ["costs"], moves: ["moves"], trade: ["trade"], check: ["check"] };
+export function routeAllowed(route) {
+  const me = state.me;
+  if (!me || me.admin) return true;
+  if (route === "settings" || route === "users") return false;
+  return (me.reports || []).some((rep) => (REPORT_ROUTES[rep] || []).includes(route));
+}
 export const REPORTS = { costs: "كلف", trade: "البيع والشراء", overview: "لوحة القيادة", items: "كل المواد", moves: "الحركات", check: "فحص البيانات" };
 state.reportLock = { set: false, locked: [] };
 export async function loadReportLock() {
@@ -41,6 +51,7 @@ let rpass = null;
 export const reportPass = () => rpass || "";
 export const reportUnlocked = () => rpass !== null;
 export function needsReportPass(route) {
+  if (state.me?.admin) return false;   // the owner signed in with the settings code
   return state.reportLock.set && state.reportLock.locked.includes(route) && !reportUnlocked();
 }
 export async function unlockReports(pw) {
