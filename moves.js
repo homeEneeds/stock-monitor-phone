@@ -1,8 +1,40 @@
-import { getJSON, fmt, esc, fmtDate, exportXlsx, today, localISO, parseHash, setParams } from "./core.js";
+import { state, getJSON, fmt, esc, fmtDate, exportXlsx, today, localISO, parseHash, setParams } from "./core.js";
 import { icon } from "./icons.js";
 
 const TYPES = [[2, "بيع"], [1, "مرتجع بيع"], [21, "شراء"], [22, "مرتجع شراء"], [4, "نقل مخزني"], [25, "تلف"], [24, "تصحيح"]];
 const GROUPS = { item: "حسب المادة", day: "حسب اليوم", store: "حسب المخزن" };
+
+// ---------- one item: every move it had in the period (sales, purchases, transfers, returns…) ----------
+const itemOf = (code) => state.data?.rows.find((r) => r.code === code);
+function pickedItem(el) {
+  const v = el.querySelector("#mv-item").value.trim();
+  if (!v) return null;
+  const code = Number((v.match(/#\s*(\d+)\s*$/) || [])[1] ?? (/^\d+$/.test(v) ? v : NaN));
+  return itemOf(code) || state.data?.rows.find((r) => r.name === v) || null;
+}
+async function loadItem(el, r, f, t, types) {
+  const box = el.querySelector(".tablewrap");
+  box.innerHTML = `<div class="empty">جارِ التحميل…</div>`;
+  const q = new URLSearchParams({ from: f, to: t }); if (types) q.set("types", types);
+  try {
+    const rows = (await getJSON(`/api/items/${r.code}/moves?${q}`)).reverse();   // newest first
+    el._rows = null; el._moves = rows;
+    const net = (code, k) => rows.filter((m) => m.b_code === code).reduce((a, m) => a + m[k], 0);
+    el.querySelector("#k-sold").textContent = fmt(net(2, "qty_out") - net(1, "qty_in"));
+    el.querySelector("#k-bought").textContent = fmt(net(21, "qty_in") - net(22, "qty_out"));
+    el.querySelector("#k-qty_in").textContent = fmt(rows.reduce((a, m) => a + m.qty_in, 0));
+    el.querySelector("#k-qty_out").textContent = fmt(rows.reduce((a, m) => a + m.qty_out, 0));
+    el.querySelector("#k-n").textContent = fmt(rows.length);
+    el.querySelector("#count").textContent = rows.length;
+    el.querySelector("#res-title").textContent = `حركات «${r.name}»`;
+    box.innerHTML = rows.length ? `<table><thead><tr><th>التاريخ</th><th>النوع</th><th>رقم المستند</th><th>المخزن</th><th>وارد</th><th>صادر</th><th>الرصيد بعدها</th></tr></thead><tbody>
+      ${rows.map((m) => `<tr><td>${fmtDate(m.date)}${m.time ? `<div class="sub">${m.time}</div>` : ""}</td>
+        <td><span class="mv-type t-${m.b_code}">${esc(m.type_name)}</span></td><td class="num">${m.bill ?? "—"}</td><td>${esc(m.store_name || "")}</td>
+        <td class="num qty-in">${m.qty_in ? fmt(m.qty_in) : ""}</td><td class="num qty-out">${m.qty_out ? fmt(m.qty_out) : ""}</td>
+        <td class="num ${m.running < 0 ? "neg" : ""}">${fmt(m.running)}</td></tr>`).join("")}</tbody></table>`
+      : `<div class="empty">${icon("moves", 32)}لا حركات على هذه المادة في الفترة المحددة</div>`;
+  } catch (e) { box.innerHTML = `<div class="empty neg">${esc(e.message)}</div>`; }
+}
 
 async function load(el) {
   const f = el.querySelector("#mv-from").value, t = el.querySelector("#mv-to").value;
@@ -10,7 +42,13 @@ async function load(el) {
   const types = [...el.querySelectorAll("#mv-types .pill.on")].map((b) => b.dataset.v).join(",");
   const p = new URLSearchParams({ from: f, to: t, group: g });
   if (types) p.set("types", types);
+  const it = pickedItem(el);
+  if (it) p.set("item", it.code);
   setParams(p);
+  el.querySelector("#mv-clear").hidden = !it;
+  el.querySelector(".fld-group").hidden = !!it;
+  if (it) return loadItem(el, it, f, t, types);
+  el.querySelector("#res-title").textContent = "النتائج";
   const box = el.querySelector(".tablewrap");
   box.innerHTML = `<div class="empty">جارِ التحميل…</div>`;
   try {
@@ -43,11 +81,17 @@ function render(el) {
       </div>
     </header>
     <section class="win noprint" style="margin-bottom:var(--s-4)">
-      <div class="win-head"><h2>الفترة والتجميع</h2></div>
+      <div class="win-head"><h2>المادة والفترة</h2></div>
+      <div class="win-body filterbar mv-itembar">
+        <label class="fld fld-item"><span>المادة</span>
+          <input id="mv-item" list="mv-items" autocomplete="off" placeholder="اكتب اسم المادة أو رقمها ثم اخترها — فارغة = كل المواد" aria-label="المادة">
+          <datalist id="mv-items">${(state.data?.rows || []).filter((r) => r.has_moves).map((r) => `<option value="${esc(r.name)} #${r.code}"></option>`).join("")}</datalist></label>
+        <button type="button" id="mv-clear" class="secondary" hidden>${icon("x", 16)}<span>كل المواد</span></button>
+      </div>
       <div class="win-body filterbar">
         <label class="fld"><span>من</span><input type="date" id="mv-from" value="${p.get("from") || first}"></label>
         <label class="fld"><span>إلى</span><input type="date" id="mv-to" value="${p.get("to") || today()}"></label>
-        <label class="fld"><span>التجميع</span><select id="mv-group">${Object.entries(GROUPS).map(([k, v]) => `<option value="${k}" ${(p.get("group") || "item") === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+        <label class="fld fld-group"><span>التجميع</span><select id="mv-group">${Object.entries(GROUPS).map(([k, v]) => `<option value="${k}" ${(p.get("group") || "item") === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
         <div class="seg"><button class="pill" id="mv-today">اليوم</button><button class="pill" id="mv-week">آخر 7 أيام</button><button class="pill" id="mv-month">هذا الشهر</button></div>
       </div>
       <div class="win-body filterbar typebar">
@@ -64,7 +108,7 @@ function render(el) {
       <div class="win kpi"><span class="kpi-l">عدد الحركات</span><span class="kpi-n fnum" id="k-n">0</span></div>
     </div>
     <section class="win rep">
-      <div class="win-head"><h2>النتائج</h2><span class="win-count" id="count">0</span></div>
+      <div class="win-head"><h2 id="res-title">النتائج</h2><span class="win-count" id="count">0</span></div>
       <div class="tablewrap"></div>
     </section>`;
   const setRange = (f, t) => { el.querySelector("#mv-from").value = f; el.querySelector("#mv-to").value = t; load(el); };
@@ -72,10 +116,21 @@ function render(el) {
   el.querySelector("#mv-week").onclick = () => setRange(localISO(new Date(Date.now() - 6 * 86400000)), today());
   el.querySelector("#mv-month").onclick = () => setRange(first, today());
   ["mv-from", "mv-to", "mv-group"].forEach((id) => el.querySelector("#" + id).onchange = () => load(el));
+  const itemInput = el.querySelector("#mv-item");
+  const pre = itemOf(Number(p.get("item")));
+  if (pre) itemInput.value = `${pre.name} #${pre.code}`;
+  itemInput.addEventListener("change", () => load(el));
+  itemInput.addEventListener("keydown", (e) => { if (e.key === "Enter") load(el); });
+  el.querySelector("#mv-clear").onclick = () => { itemInput.value = ""; load(el); itemInput.focus(); };
   el.querySelector("#mv-types").onclick = (e) => { const b = e.target.closest(".pill"); if (b) { b.classList.toggle("on"); load(el); } };
-  el.querySelector("#mv-export").onclick = () => exportXlsx("الحركات", ["البند", "مباع", "مشترى", "وارد", "صادر", "عدد الحركات"],
-    (el._rows || []).map((r) => [r.name || r.key, r.sold, r.bought, r.qty_in, r.qty_out, r.n]));
+  el.querySelector("#mv-export").onclick = () => {
+    const it = pickedItem(el);
+    if (it) return exportXlsx(`حركات ${it.name}`.slice(0, 28), ["التاريخ", "الوقت", "النوع", "رقم المستند", "المخزن", "وارد", "صادر", "الرصيد بعدها"],
+      (el._moves || []).map((m) => [m.date, m.time, m.type_name, m.bill, m.store_name, m.qty_in, m.qty_out, m.running]));
+    exportXlsx("الحركات", ["البند", "مباع", "مشترى", "وارد", "صادر", "عدد الحركات"],
+      (el._rows || []).map((r) => [r.name || r.key, r.sold, r.bought, r.qty_in, r.qty_out, r.n]));
+  };
   load(el);
 }
 
-export default { render, onData: (el) => load(el), needsItems: false };
+export default { render, onData: (el) => load(el) };

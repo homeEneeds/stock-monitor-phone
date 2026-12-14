@@ -8,7 +8,7 @@
   const realFetch = window.fetch.bind(window);
   let snap = null, snapAt = 0;
   // screens each phone user may open (set on the shop PC: الإعدادات -> مستخدمو الهاتف); the database enforces it too
-  const ROUTES = { home: ["home", "store", "item"], shortage: ["shortage"], overview: ["overview"], items: ["items"], pricelist: ["pricelist"], soon: ["soon"], costs: ["costs"] };
+  const ROUTES = { home: ["home", "store", "item"], shortage: ["shortage"], overview: ["overview"], items: ["items", "soon"], pricelist: ["pricelist"], costs: ["costs"] };
   let allowed = null;   // list of report names, once loaded
   let opts = { show_filters: true, start_report: null };
 
@@ -47,6 +47,8 @@
     const rows = await r.json();
     allowed = rows[0]?.reports || [];
     opts = { show_filters: rows[0]?.show_filters !== false, start_report: rows[0]?.start_report || null };
+    if (allowed.includes("soon") && !allowed.includes("items")) allowed.push("items");   // «قريبة النفاد» is now inside «كل المواد»
+    if (opts.start_report === "soon") opts.start_report = "items";
     applyAccess();
     return allowed;
   }

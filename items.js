@@ -26,7 +26,15 @@ export function applyFilters(rows, p) {
   const lsFrom = p.get("ls_from"), lsTo = p.get("ls_to"), lpFrom = p.get("lp_from"), lpTo = p.get("lp_to");
   const cutoff = nosale !== null ? localISO(new Date(Date.now() - nosale * 86400000)) : null;
 
+  // «تحتاج طلب» (what used to be the «قريبة النفاد» report): out of stock or about to run out, and still selling
+  const needs = p.get("view") === "soon";
+  const withLow = p.get("low") === "1";
   return rows.filter((r) => {
+    if (needs) {
+      if (!r.active || r.hidden) return false;
+      if (!(r.status === "out" || r.status === "soon" || (withLow && r.status === "low"))) return false;
+      if (r.status === "out" && !(r.sold_30 > 0)) return false;   // out and not selling: not a buying priority
+    }
     if (vis === "active" && (!r.active || r.hidden)) return false;
     if (vis === "hidden" && r.active && !r.hidden) return false;
     if (words.length) { const t = searchText(r); if (!words.every((w) => t.includes(w))) return false; }
@@ -50,7 +58,10 @@ export function applyFilters(rows, p) {
 }
 
 const STATUS_RANK = Object.fromEntries(STATUS_ORDER.map((s, i) => [s, i]));
+const URGENCY = { out: 0, soon: 1, low: 2 };
 function sortRows(rows, key, dir) {
+  if (key === "urgency")   // most urgent first: out, then soon, then low; fewest days left; fastest selling
+    return [...rows].sort((a, b) => (URGENCY[a.status] ?? 9) - (URGENCY[b.status] ?? 9) || (a.days_left ?? 0) - (b.days_left ?? 0) || b.daily_rate - a.daily_rate);
   const m = dir === "desc" ? -1 : 1;
   const val = (r) => {
     if (key === "status") return STATUS_RANK[r.status];
@@ -200,7 +211,11 @@ function bindPanel(el, onChange) {
     const val = e.target.type === "checkbox" ? (e.target.checked ? "1" : "") : e.target.value;
     t = setTimeout(() => set(k, val), e.target.type === "number" ? 250 : 0);
   });
-  panel.querySelector("#f-clear").onclick = () => { setParams(new URLSearchParams()); renderAll(el); };
+  panel.querySelector("#f-clear").onclick = () => {   // clears the filters, keeps the view (all items / needs ordering)
+    const keep = new URLSearchParams(); const p = currentParams();
+    for (const k of ["view", "low"]) if (p.get(k)) keep.set(k, p.get(k));
+    setParams(keep); renderAll(el);
+  };
   panel.querySelector("#f-saved").onchange = (e) => {
     if (!e.target.value) return;
     setParams(new URLSearchParams(JSON.parse(e.target.value)));
@@ -227,7 +242,7 @@ let lastRows = [];
 function renderTable(el, { keepScroll = true } = {}) {
   const p = currentParams();
   const cols = columns(state.data.stores);
-  const sort = p.get("sort") || "status";
+  const sort = p.get("sort") || (p.get("view") === "soon" ? "urgency" : "status");
   const dir = p.get("dir") || (sort === "status" ? "asc" : "desc");
   lastRows = sortRows(applyFilters(state.data.rows, p), sort, dir);
   const wrap = el.querySelector(".tablewrap");
@@ -256,6 +271,12 @@ function renderTable(el, { keepScroll = true } = {}) {
 
 function renderAll(el) {
   const p = currentParams();
+  const v = p.get("view") === "soon" ? "soon" : "";
+  el.querySelectorAll(".view-tabs [data-view]").forEach((b) => { const on = b.dataset.view === v; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+  el.querySelector(".view-low").hidden = v !== "soon";
+  el.querySelector("#v-low").checked = p.get("low") === "1";
+  el.querySelector(".ph-title").textContent = v ? "مواد تحتاج طلب" : "المواد والأرصدة";
+  el.querySelector(".printtitle").textContent = `${v ? "مواد تحتاج طلب" : "المواد والأرصدة"} — ${fmtDate(today())}`;
   el.querySelector(".filters").innerHTML = panelHtml(p);
   el.querySelector("#q").value = p.get("q") || "";
   bindPanel(el, () => renderTable(el, { keepScroll: false }));
@@ -265,8 +286,13 @@ function renderAll(el) {
 function render(el) {
   el.innerHTML = `
     <header class="page-head">
-      <div class="ph-text"><h1 class="ph-title">المواد والأرصدة</h1><p class="ph-sub">كل المواد مع أرصدتها وسرعة بيعها — رتّب بالنقر على عنوان العمود</p></div>
+      <div class="ph-text"><h1 class="ph-title">المواد والأرصدة</h1><p class="ph-sub">كل المواد مع أرصدتها وسرعة بيعها، وما يحتاج طلباً منها — رتّب بالنقر على عنوان العمود</p></div>
       <div class="ph-actions noprint">
+        <div class="seg view-tabs" role="group" aria-label="العرض">
+          <button type="button" class="pill" data-view="" aria-pressed="false">كل المواد</button>
+          <button type="button" class="pill" data-view="soon" aria-pressed="false">${icon("clock", 16)}<span>تحتاج طلب</span></button>
+        </div>
+        <label class="check view-low"><input type="checkbox" id="v-low"> مع المنخفضة</label>
         <button id="export">${icon("sheet", 18)}<span>تصدير Excel</span></button>
         <button id="print">${icon("printer", 18)}<span>طباعة</span></button>
       </div>
@@ -300,8 +326,17 @@ function render(el) {
   });
   el.querySelector("#export").onclick = () => {
     const cols = columns(state.data.stores);
-    exportXlsx("المواد والأرصدة", cols.map((c) => c.label), lastRows.map((r) => cols.map((c) => c.x(r))));
+    exportXlsx(currentParams().get("view") === "soon" ? "مواد تحتاج طلب" : "المواد والأرصدة", cols.map((c) => c.label), lastRows.map((r) => cols.map((c) => c.x(r))));
   };
+  // the view switch: all items / items that need ordering (with or without the «منخفضة» ones)
+  el.querySelector(".view-tabs").onclick = (e) => {
+    const b = e.target.closest("[data-view]"); if (!b) return;
+    const pp = currentParams();
+    if (b.dataset.view) pp.set("view", b.dataset.view); else { pp.delete("view"); pp.delete("low"); }
+    pp.delete("sort"); pp.delete("dir");
+    setParams(pp); renderAll(el);
+  };
+  el.querySelector("#v-low").onchange = (e) => { const pp = currentParams(); if (e.target.checked) pp.set("low", "1"); else pp.delete("low"); setParams(pp); renderTable(el, { keepScroll: false }); };
   el.querySelector("#print").onclick = () => window.print();
   const wrap = el.querySelector(".tablewrap");
   wrap.addEventListener("click", (e) => { if (e.target.closest(".supsel")) e.stopPropagation(); });

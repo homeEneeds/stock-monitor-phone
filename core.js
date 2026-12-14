@@ -31,7 +31,7 @@ export const getJSON = async (path) => (await api(path)).json();
 
 // ---------- report lock (قفل التقارير) ----------
 // The password is held only while the locked report is open: leaving it (or reloading the page) asks for it again.
-export const REPORTS = { costs: "كلف", trade: "البيع والشراء", overview: "نظرة عامة", items: "كل المواد", soon: "قريبة النفاد", moves: "الحركات", check: "فحص البيانات" };
+export const REPORTS = { costs: "كلف", trade: "البيع والشراء", overview: "لوحة القيادة", items: "كل المواد", moves: "الحركات", check: "فحص البيانات" };
 state.reportLock = { set: false, locked: [] };
 export async function loadReportLock() {
   state.reportLock = await getJSON("/api/report-lock");

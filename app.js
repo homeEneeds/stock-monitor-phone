@@ -67,6 +67,7 @@ function setDb(ok, msg) {
 }
 
 function renderRoute() {
+  if (parseHash().route === "soon") { history.replaceState(null, "", "#/items?view=soon"); }   // «قريبة النفاد» now lives in «كل المواد»
   const { route } = parseHash();
   const screen = SCREENS[route] || home;
   const tab = route === "item" || route === "store" ? "home" : route;

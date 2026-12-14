@@ -1,91 +1,182 @@
-import { state, getJSON, STATUS, STATUS_ORDER, fmt, esc } from "./core.js";
+// لوحة القيادة — the decisions first (what to order, move, fix, clear), then the numbers behind them.
+// Everything is computed from the items the screens already have, so it works on the phone copy too.
+// Filters (search, store, group) narrow every panel; each panel opens the matching list.
+import { state, getJSON, STATUS, STATUS_ORDER, fmt, esc, fmtDate, setParams } from "./core.js";
+import { normalize } from "./normalize.js";
 import { icon } from "./icons.js";
 
-const CARD_SUB = {
-  negative: "تحتاج تصحيح في سبيدو",
-  out: "رصيدها صفر في كل المخازن",
-  soon: "اطلبها الآن",
-  low: "تابعها هذا الأسبوع",
-  stagnant: "لا تتحرك منذ مدة",
-  ok: "رصيد مطمئن",
-  new: "لم يُشترَ منها بعد",
+const NF0 = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+const money = (n) => NF0.format(Math.round(n || 0));
+const params = () => new URLSearchParams(location.hash.split("?")[1] || "");
+const URG = { out: 0, soon: 1, low: 2 };
+
+function scope(p) {
+  const store = p.get("store") ?? "", cat = p.get("cat") ?? "";
+  const q = normalize(p.get("q") || ""), words = q ? q.split(" ") : [];
+  const qty = (r) => (store === "" ? r.total : r.stores[store] || 0);
+  const rows = state.data.rows.filter((r) => r.active && !r.hidden
+    && (cat === "" || String(r.category_code) === cat)
+    && (!words.length || words.every((w) => normalize(`${r.name} ${r.code} ${r.barcodes.join(" ")}`).includes(w))));
+  return { rows, qty, store, cat, q: p.get("q") || "" };
+}
+// link to «كل المواد» with the same store / group narrowing
+const itemsLink = (s, extra) => {
+  const u = new URLSearchParams(extra);
+  if (s.store !== "") u.set("in", s.store);
+  if (s.cat !== "") u.set("cat", s.cat);
+  if (s.q) u.set("q", s.q);
+  return `#/items?${u}`;
 };
+const bar = (v, max, cls = "") => `<span class="dbar ${cls}"><i style="width:${max ? Math.max(2, Math.round(v / max * 100)) : 0}%"></i></span>`;
 
-function counts() {
-  const c = Object.fromEntries(STATUS_ORDER.map((s) => [s, 0]));
-  for (const r of state.data.rows) if (r.active && !r.hidden) c[r.status]++;
-  return c;
+function decisions(s) {
+  const { rows, qty } = s;
+  const order = rows.filter((r) => (r.status === "soon" || (r.status === "out" && r.sold_30 > 0)));
+  const move = rows.filter((r) => r.transfer_hint);
+  const stag = rows.filter((r) => r.status === "stagnant" && qty(r) > 0);
+  const fix = rows.filter((r) => r.status === "negative" || r.abnormal);
+  const noPrice = rows.filter((r) => qty(r) > 0 && !r.sale_price);
+  const card = (cls, ic, title, n, sub, href, cta) => `<a class="win link dec ${cls}" href="${href}">
+      <span class="dec-ic">${icon(ic, 22)}</span><span class="dec-n fnum">${fmt(n)}</span>
+      <span class="dec-t">${title}</span><span class="dec-s">${sub}</span><span class="dec-go">${cta} ${icon("chevron", 14)}</span></a>`;
+  return card("c-soon", "truck", "اطلبها الآن", order.length, `نافدة وتُباع، أو ستنفد خلال ${state.data.settings.soon_days} أيام`, itemsLink(s, { view: "soon" }), "قائمة الطلب")
+    + card("c-new", "moves", "انقلها بين المخازن", move.length, "متوفرة في مخزن ونافدة في آخر", itemsLink(s, { transfer: "1" }), "عرضها")
+    + card("c-stagnant", "clock", "راكدة — صرّفها", stag.length, `${fmt(stag.reduce((a, r) => a + qty(r), 0))} قطعة بلا بيع منذ ${state.data.settings.stagnant_days} يوماً`, itemsLink(s, { status: "stagnant" }), "عرضها")
+    + card("c-negative", "alert", "صحّحها في سبيدو", fix.length, "رصيد سالب أو كمية غير طبيعية", "#/check", "فحص البيانات")
+    + card("c-low", "tag", "بلا سعر بيع", noPrice.length, "متوفرة لكن سعرها غير مسجّل في سبيدو", "#/pricelist?sort=sale_price&dir=asc", "قائمة الأسعار");
 }
 
-function cardsHtml() {
-  const c = counts();
-  const s = state.data.settings;
-  const sub = { ...CARD_SUB, soon: `تكفي ${s.soon_days} أيام أو أقل`, low: `تكفي أقل من ${s.low_days} يوماً`, stagnant: `بلا بيع منذ ${s.stagnant_days} يوماً` };
-  return STATUS_ORDER.map((st) => `
-    <a class="win link kpi c-${st}" href="#/items?status=${st}">
-      <span class="kpi-l">${STATUS[st].label}</span>
-      <span class="kpi-n fnum">${fmt(c[st])}</span>
-      <span class="kpi-s">${sub[st]}</span>
-    </a>`).join("");
+function kpis(s) {
+  const { rows, qty } = s;
+  const avail = rows.filter((r) => qty(r) > 0 && !r.abnormal);
+  const pieces = avail.reduce((a, r) => a + qty(r), 0);
+  const value = avail.reduce((a, r) => a + qty(r) * (r.sale_price || 0), 0);
+  const sold = rows.reduce((a, r) => a + (r.sold_30 || 0), 0);
+  const soldValue = rows.reduce((a, r) => a + (r.sold_30 || 0) * (r.sale_price || 0), 0);
+  const k = (l, n, sub = "") => `<div class="win kpi"><span class="kpi-l">${l}</span><span class="kpi-n fnum">${n}</span>${sub ? `<span class="kpi-s">${sub}</span>` : ""}</div>`;
+  return k("مواد متوفرة", fmt(avail.length), `من ${fmt(rows.length)} مادة`)
+    + k("مجموع القطع", fmt(pieces))
+    + k("قيمة البضاعة بسعر البيع", money(value), "تقريبية، من سعر بيع القطعة")
+    + k("مبيع آخر 30 يوماً", fmt(sold) + " قطعة", `بقيمة تقريبية ${money(soldValue)}`);
 }
 
-function storesHtml() {
-  const { stores, rows } = state.data;
-  return stores.map((s) => {
-    const withStock = rows.filter((r) => r.active && (r.stores[s.code] || 0) > 0).length;
-    const qty = rows.reduce((a, r) => a + (r.abnormal ? 0 : Math.max(r.stores[s.code] || 0, 0)), 0);
-    return `<a class="win link kpi" href="#/items?in=${s.code}">
-      <span class="kpi-l">${icon("store", 16)}${esc(s.name)}</span>
-      <span class="kpi-n fnum">${fmt(withStock)}</span>
-      <span class="kpi-s">مادة متوفرة — ${fmt(qty)} قطعة</span></a>`;
-  }).join("");
+function statusPanel(s) {
+  const c = Object.fromEntries(STATUS_ORDER.map((st) => [st, 0]));
+  for (const r of s.rows) c[r.status]++;
+  const total = s.rows.length || 1;
+  return `<div class="stackbar" role="img" aria-label="توزيع المواد حسب الحالة">${STATUS_ORDER.filter((st) => c[st]).map((st) =>
+      `<i class="c-${st}" style="flex:${c[st]}" title="${STATUS[st].label}: ${c[st]}"></i>`).join("")}</div>
+    <ul class="dlist">${STATUS_ORDER.map((st) => `<li><a href="${itemsLink(s, { status: st })}"><span class="chip c-${st}">${STATUS[st].label}</span>
+      <span class="dl-n fnum">${fmt(c[st])}</span><span class="dl-p">${Math.round(c[st] / total * 100)}%</span></a></li>`).join("")}</ul>`;
 }
 
-async function loadRecent(el) {
-  const box = el.querySelector("#recent");
-  try {
-    const r = await getJSON("/api/recent?limit=10");
-    const t = (label, v) => `<div class="kpi mini"><span class="kpi-l">${label}</span><span class="kpi-n fnum">${fmt(v)}</span></div>`;
-    el.querySelector("#today").innerHTML = t("مباع اليوم", r.today.sold) + t("فواتير بيع", r.today.bills)
-      + t("مشتريات اليوم", r.today.bought) + t("مناقلات اليوم", r.today.transferred);
-    box.innerHTML = r.moves.length ? r.moves.map((m) => `
-      <li><span class="ltr fnum mvq ${m.qty >= 0 ? "qty-in" : "qty-out"}">${m.qty >= 0 ? "+" : ""}${fmt(m.qty)}</span>
-        <span class="grow mvn"><a href="#/item/${m.item_code}">${esc(m.item_name)}</a>
-          <span class="sub">${esc(m.type_name)} — ${esc(m.store_name)}</span></span>
-        <span class="sub fnum mvt">${m.at.slice(11, 16)} ${m.at.slice(5, 10).split("-").reverse().join("/")}</span></li>`).join("")
-      : `<li class="muted">لا حركات</li>`;
-  } catch (e) {
-    box.innerHTML = `<li class="neg">${esc(e.message)}</li>`;
+function storesPanel(s) {
+  const per = state.data.stores.map((st) => {
+    const rows = s.rows.filter((r) => (r.stores[st.code] || 0) > 0 && !r.abnormal);
+    return { st, n: rows.length, q: rows.reduce((a, r) => a + (r.stores[st.code] || 0), 0) };
+  });
+  const max = Math.max(...per.map((x) => x.q), 1);
+  return `<ul class="dlist">${per.map((x) => `<li><a href="#/store?store=${x.st.code}"><span class="dl-l">${esc(x.st.name)}</span>${bar(x.q, max)}
+      <span class="dl-n fnum">${fmt(x.q)}</span><span class="dl-p">${fmt(x.n)} مادة</span></a></li>`).join("")}</ul>`;
+}
+
+function categoryPanel(s) {
+  const by = new Map();
+  for (const r of s.rows) {
+    const k = r.category || "بدون مجموعة";
+    const v = by.get(k) || { name: k, code: r.category_code, sold: 0, q: 0 };
+    v.sold += r.sold_30 || 0; v.q += Math.max(0, s.qty(r)); by.set(k, v);
   }
+  const list = [...by.values()].sort((a, b) => b.sold - a.sold).slice(0, 8);
+  const max = Math.max(...list.map((x) => x.sold), 1);
+  return list.length ? `<ul class="dlist">${list.map((x) => `<li><a href="${x.code == null ? "#/items" : itemsLink({ ...s, cat: String(x.code) }, {})}"><span class="dl-l">${esc(x.name)}</span>
+      ${bar(x.sold, max, "c-ok")}<span class="dl-n fnum">${fmt(x.sold)}</span><span class="dl-p">رصيد ${fmt(x.q)}</span></a></li>`).join("")}</ul>`
+    : `<div class="empty small">لا توجد مواد</div>`;
+}
+
+function topList(rows, val, sub, empty, cls = "") {
+  if (!rows.length) return `<div class="empty small">${empty}</div>`;
+  const max = Math.max(...rows.map(val), 1);
+  return `<ol class="dlist rank">${rows.map((r) => `<li><a href="#/item/${r.code}"><span class="dl-l">${esc(r.name)}</span>${bar(val(r), max, cls)}
+      <span class="dl-n fnum">${fmt(val(r))}</span><span class="dl-p">${sub(r)}</span></a></li>`).join("")}</ol>`;
+}
+
+function panels(s) {
+  const { rows, qty } = s;
+  const top = [...rows].filter((r) => r.sold_30 > 0).sort((a, b) => b.sold_30 - a.sold_30).slice(0, 10);
+  const urgent = rows.filter((r) => r.status === "soon" || (r.status === "out" && r.sold_30 > 0))
+    .sort((a, b) => (URG[a.status] ?? 9) - (URG[b.status] ?? 9) || (a.days_left ?? 0) - (b.days_left ?? 0) || b.daily_rate - a.daily_rate).slice(0, 10);
+  const stag = rows.filter((r) => r.status === "stagnant" && qty(r) > 0).sort((a, b) => qty(b) - qty(a)).slice(0, 10);
+  const win = (cls, ic, title, body, href, more) => `<section class="win dpanel ${cls}"><div class="win-head">${icon(ic, 16)}<h2>${title}</h2>
+      ${href ? `<a class="win-act" href="${href}">${more} ${icon("chevron", 14)}</a>` : ""}</div><div class="win-body">${body}</div></section>`;
+  return win("", "chart", "حالة المواد", statusPanel(s), itemsLink(s, {}), "كل المواد")
+    + win("", "store", "المخازن", storesPanel(s), "#/home", "المخازن")
+    + win("", "layers", "المجموعات الأكثر مبيعاً (30 يوماً)", categoryPanel(s), "", "")
+    + win("wide", "chart", "الأكثر مبيعاً (30 يوماً)", topList(top, (r) => r.sold_30, (r) => `سعر ${r.sale_price ? money(r.sale_price) : "—"}`, "لا مبيعات في آخر 30 يوماً", "c-ok"), itemsLink(s, { sort: "sold_30", dir: "desc" }), "الكل")
+    + win("wide", "truck", "اطلبها أولاً", topList(urgent, (r) => r.reorder_qty || 0, (r) => `${STATUS[r.status].label}${r.days_left != null ? ` · تكفي ${fmt(Math.round(r.days_left))} يوم` : ""}`, "لا شيء يحتاج طلباً الآن", "c-soon"), itemsLink(s, { view: "soon" }), "قائمة الطلب")
+    + win("wide", "clock", "راكدة بأكبر كمية", topList(stag, (r) => qty(r), (r) => (r.last_sale ? `آخر بيع ${fmtDate(r.last_sale)}` : "لم يُبع"), "لا مواد راكدة", "c-stagnant"), itemsLink(s, { status: "stagnant" }), "الكل");
+}
+
+function draw(el) {
+  const s = scope(params());
+  el.querySelector("#decisions").innerHTML = decisions(s);
+  el.querySelector("#d-kpis").innerHTML = kpis(s);
+  el.querySelector("#d-panels").innerHTML = panels(s);
+  el.querySelector("#d-scope").textContent = s.rows.length === state.data.rows.filter((r) => r.active && !r.hidden).length
+    ? "كل المواد" : `${fmt(s.rows.length)} مادة حسب الفلتر`;
+}
+
+// today's activity needs the shop PC (it is not in the phone copy), so it is optional
+async function today(el) {
+  const box = el.querySelector("#d-today");
+  try {
+    const d = await getJSON("/api/recent?limit=8");
+    const t = d.today || {};
+    box.hidden = false;
+    box.querySelector(".win-body").innerHTML = `<div class="today-k"><span>مباع اليوم <b class="fnum">${fmt(t.sold || 0)}</b></span>
+        <span>مشترى اليوم <b class="fnum">${fmt(t.bought || 0)}</b></span><span>فواتير اليوم <b class="fnum">${fmt(t.bills || 0)}</b></span></div>
+      <ul class="dlist">${(d.moves || []).map((m) => `<li><a href="#/item/${m.item_code}"><span class="dl-l">${esc(m.item_name || "")}</span>
+        <span class="dl-p">${esc(m.type_name || "")} · ${esc(m.store_name || "")}</span><span class="dl-n fnum">${fmt(m.qty ?? 0)}</span></a></li>`).join("")}</ul>`;
+  } catch { box.hidden = true; }
 }
 
 function render(el) {
+  const p = params();
+  const cats = [...new Map(state.data.rows.filter((r) => r.category_code !== null).map((r) => [r.category_code, r.category])).entries()].sort((a, b) => a[0] - b[0]);
   el.innerHTML = `
     <header class="page-head">
-      <div class="ph-text"><h1 class="ph-title">نظرة سريعة على المخازن</h1><p class="ph-sub">عدد المواد الفعّالة في كل حالة، وحركة اليوم من سبيدو</p></div>
+      <div class="ph-text"><h1 class="ph-title">لوحة القيادة</h1><p class="ph-sub">ما يحتاج قراراً اليوم أولاً، ثم الأرقام خلفه — اضغط أي لوحة لتفتح قائمتها</p></div>
+      <div class="ph-actions noprint"><button id="print">${icon("printer", 18)}<span>طباعة</span></button></div>
     </header>
-    <div class="kpis kpis-wide" id="cards">${cardsHtml()}</div>
-    <div class="ov-grid">
-      <section class="win">
-        <div class="win-head"><h2>حركة اليوم</h2></div>
-        <div class="win-body">
-          <div class="kpis kpis-tight" id="today"></div>
-          <h3 class="side-label">آخر الحركات في سبيدو</h3>
-          <ul class="list movelist" id="recent"><li class="muted">جارِ التحميل…</li></ul>
-        </div>
-      </section>
-      <section class="win">
-        <div class="win-head"><h2>المخازن</h2></div>
-        <div class="win-body"><div class="kpis kpis-tight" id="stores">${storesHtml()}</div></div>
-      </section>
-    </div>`;
-  loadRecent(el);
+    <section class="win dfilters noprint" aria-label="فلاتر لوحة القيادة">
+      <div class="win-body">
+        <div class="rep-search"><span class="rs-ic">${icon("search", 20)}</span>
+          <input class="search" id="d-q" type="search" aria-label="بحث في المواد" placeholder="ابحث عن مادة أو مجموعة مواد…" autocomplete="off"></div>
+        <label class="trade-sel">المخزن <select id="d-store"><option value="">كل المخازن</option>${state.data.stores.map((s) => `<option value="${s.code}">${esc(s.name)}</option>`).join("")}</select></label>
+        <label class="trade-sel">المجموعة <select id="d-cat"><option value="">كل المجموعات</option>${cats.map(([c, n]) => `<option value="${c}">${esc(n || "بدون")}</option>`).join("")}</select></label>
+        <button type="button" id="d-reset" class="secondary">${icon("x", 16)}<span>مسح الفلاتر</span></button>
+        <span class="d-scope" id="d-scope"></span>
+      </div>
+    </section>
+    <h2 class="d-h">${icon("check-circle", 18)} القرارات</h2>
+    <div class="decisions" id="decisions"></div>
+    <div class="kpis" id="d-kpis"></div>
+    <div class="dgrid" id="d-panels"></div>
+    <section class="win dpanel wide" id="d-today" hidden><div class="win-head">${icon("moves", 16)}<h2>نشاط اليوم</h2>
+      <a class="win-act" href="#/moves">الحركات ${icon("chevron", 14)}</a></div><div class="win-body"></div></section>`;
+  const q = el.querySelector("#d-q"), st = el.querySelector("#d-store"), ct = el.querySelector("#d-cat");
+  q.value = p.get("q") || ""; st.value = p.get("store") ?? ""; ct.value = p.get("cat") ?? "";
+  const set = () => {
+    const pp = new URLSearchParams();
+    if (q.value.trim()) pp.set("q", q.value); if (st.value !== "") pp.set("store", st.value); if (ct.value !== "") pp.set("cat", ct.value);
+    setParams(pp); draw(el);
+  };
+  let t; q.addEventListener("input", () => { clearTimeout(t); t = setTimeout(set, 150); });
+  st.onchange = set; ct.onchange = set;
+  el.querySelector("#d-reset").onclick = () => { q.value = ""; st.value = ""; ct.value = ""; set(); };
+  el.querySelector("#print").onclick = () => window.print();
+  draw(el);
+  today(el);
 }
 
-function onData(el) {
-  el.querySelector("#cards").innerHTML = cardsHtml();
-  el.querySelector("#stores").innerHTML = storesHtml();
-  loadRecent(el);
-}
-
-export default { render, onData };
+export default { render, onData: (el) => { if (el.querySelector("#decisions")) { draw(el); today(el); } }, onParams: (el) => { if (el.querySelector("#decisions")) draw(el); } };
