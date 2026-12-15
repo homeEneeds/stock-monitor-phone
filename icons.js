@@ -21,6 +21,9 @@ const P = {
   minus: '<path d="M5 12h14"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
+  columns: '<rect x="3.5" y="4.5" width="17" height="15"/><path d="M9.5 4.5v15M14.5 4.5v15"/>',
+  "chev-down": '<path d="m6 9 6 6 6-6"/>',
   trash: '<path d="M4 7h16"/><path d="M10 4h4"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/>',
   copy: '<rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M15 9V6.5A2.5 2.5 0 0 0 12.5 4h-6A2.5 2.5 0 0 0 4 6.5v6A2.5 2.5 0 0 0 6.5 15H9"/>',
   chat: '<path d="M5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H11l-4.5 4V16h-1A1.5 1.5 0 0 1 4 14.5v-9A1.5 1.5 0 0 1 5.5 4z"/><path d="M8 9h8M8 12h5"/>',
@@ -58,3 +61,6 @@ export function icon(name, size = 20) {
   const px = Number.isFinite(s) && s > 0 ? s : 20;
   return `<svg class="ic" xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true" focusable="false">${body}</svg>`;
 }
+
+// the رَصيد logo (colours come from the theme: .mk-* in themes.css)
+export const logo = (size = 36) => `<svg class="mark" width="${size}" height="${size}" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect class="mk-bg" width="32" height="32" rx="7"/><rect class="mk-fg" x="6.5" y="17.5" width="8.5" height="8" rx="1"/><rect class="mk-fg" x="17" y="17.5" width="8.5" height="8" rx="1"/><rect class="mk-fill" x="11.75" y="6.5" width="8.5" height="8" rx="1"/><path class="mk-check" d="M13.8 10.6l1.6 1.6 3-3.2"/></svg>`;

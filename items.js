@@ -112,6 +112,26 @@ function columns(stores) {
   ];
 }
 
+// ---------- «الأعمدة»: which columns show, saved on this device ----------
+// The table starts with the columns used every day; the rest are one tick away. «المادة» and «الإجمالي» always show.
+const COLS_KEY = "sm_cols_hidden";
+const COLS_LOCKED = new Set(["name", "total"]);
+const COLS_DEFAULT_HIDDEN = ["code", "category", "sold_7", "daily_rate", "last_purchase"];
+function hiddenCols() {
+  try { const v = JSON.parse(localStorage.getItem(COLS_KEY)); if (Array.isArray(v)) return new Set(v); } catch {}
+  return new Set(COLS_DEFAULT_HIDDEN);
+}
+const visibleCols = (stores) => { const h = hiddenCols(); return columns(stores).filter((c) => COLS_LOCKED.has(c.key) || !h.has(c.key)); };
+function colsMenu(stores) {
+  const h = hiddenCols();
+  const all = columns(stores);
+  const shown = all.filter((c) => COLS_LOCKED.has(c.key) || !h.has(c.key)).length;
+  return `<details class="dd cols-dd noprint"><summary aria-label="اختيار الأعمدة الظاهرة">${icon("columns", 16)}<span>الأعمدة</span><span class="cols-n">${shown}/${all.length}</span></summary>
+    <div class="dd-menu" role="group" aria-label="الأعمدة الظاهرة">${all.map((c) =>
+      `<label class="dd-opt"><input type="checkbox" value="${c.key}" ${COLS_LOCKED.has(c.key) || !h.has(c.key) ? "checked" : ""} ${COLS_LOCKED.has(c.key) ? "disabled" : ""}>${esc(c.label)}</label>`).join("")}
+      <button type="button" class="link cols-reset">الأعمدة الأساسية</button></div></details>`;
+}
+
 // ---------- filter panel ----------
 // A dropdown with ticks: several choices allowed, closed it shows what is chosen ("الكل" when nothing is).
 function ddSummary(options, selected) {
@@ -241,7 +261,7 @@ function bindPanel(el, onChange) {
 let lastRows = [];
 function renderTable(el, { keepScroll = true } = {}) {
   const p = currentParams();
-  const cols = columns(state.data.stores);
+  const cols = visibleCols(state.data.stores);
   const sort = p.get("sort") || (p.get("view") === "soon" ? "urgency" : "status");
   const dir = p.get("dir") || (sort === "status" ? "asc" : "desc");
   lastRows = sortRows(applyFilters(state.data.rows, p), sort, dir);
@@ -306,7 +326,7 @@ function render(el) {
           <div class="win kpi c-soon"><span class="kpi-l">نافدة أو ستنفد</span><span class="kpi-n fnum" id="k-short">0</span></div>
         </div>
         <section class="win rep">
-          <div class="win-head"><h2>المواد</h2><span class="win-count" id="count">0</span></div>
+          <div class="win-head"><h2>المواد</h2><span class="win-count" id="count">0</span><span class="cols-slot"></span></div>
           <div class="rep-search noprint"><span class="rs-ic">${icon("search", 20)}</span>
             <input class="search" id="q" type="search" aria-label="بحث في المواد بالاسم أو الباركود أو الرقم" placeholder="ابحث باسم المادة أو الباركود أو الرقم…" autocomplete="off"></div>
           <div class="tablewrap"></div>
@@ -338,6 +358,22 @@ function render(el) {
   };
   el.querySelector("#v-low").onchange = (e) => { const pp = currentParams(); if (e.target.checked) pp.set("low", "1"); else pp.delete("low"); setParams(pp); renderTable(el, { keepScroll: false }); };
   el.querySelector("#print").onclick = () => window.print();
+  // «الأعمدة»
+  const slot = el.querySelector(".cols-slot");
+  const drawCols = (open = false) => { slot.innerHTML = colsMenu(state.data.stores); if (open) slot.querySelector("details").open = true; };
+  drawCols();
+  slot.addEventListener("change", (e) => {
+    const hid = new Set(columns(state.data.stores).map((c) => c.key));
+    slot.querySelectorAll("input:checked").forEach((i) => hid.delete(i.value));
+    COLS_LOCKED.forEach((k) => hid.delete(k));
+    localStorage.setItem(COLS_KEY, JSON.stringify([...hid]));
+    drawCols(true); renderTable(el);
+  });
+  slot.addEventListener("click", (e) => {
+    if (!e.target.closest(".cols-reset")) return;
+    localStorage.removeItem(COLS_KEY); drawCols(true); renderTable(el);
+  });
+  document.addEventListener("click", (e) => { const d = slot.querySelector("details[open]"); if (d && !slot.contains(e.target)) d.open = false; });
   const wrap = el.querySelector(".tablewrap");
   wrap.addEventListener("click", (e) => { if (e.target.closest(".supsel")) e.stopPropagation(); });
   wrap.addEventListener("change", async (e) => {

@@ -1,6 +1,6 @@
 // الإعدادات — locked with a code (رمز الدخول). Holds the stock settings, the suppliers list and the code itself.
 import { api, getJSON, esc, toast, loadSuppliers, state, REPORTS, loadReportLock, lockReports } from "./core.js";
-import { icon } from "./icons.js";
+import { icon, logo } from "./icons.js";
 
 const FIELDS = [
   ["rate_days", "عدد الأيام لحساب سرعة البيع", "يحسب البيع اليومي من مبيعات آخر كم يوم"],
@@ -29,7 +29,7 @@ function lockScreen(el) {
   el.innerHTML = `<div class="lock-wrap"><section class="win lockbox" aria-labelledby="lock-title">
       <div class="win-head"><span class="lock-chip">${icon("lock", 16)}</span><h2 id="lock-title">الإعدادات محمية</h2></div>
       <div class="win-body">
-        <svg class="mark lock-mark" width="56" height="56" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect class="mk-bg" width="32" height="32" rx="8"/><path class="mk-stroke" d="M9.5 11H18a4.5 4.5 0 0 1 4.5 4.5V16a6 6 0 0 1-6 6H9" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        ${logo(56).replace('class="mark"', 'class="mark lock-mark"')}
         <form id="lf">
           <div class="f"><label for="pin">رمز الدخول</label>
           <input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" aria-describedby="lmsg"></div>
@@ -205,7 +205,7 @@ async function copyText(text) {
   catch { const ta = Object.assign(document.createElement("textarea"), { value: text }); document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
 }
 const loginText = (url, username, pw) =>
-  `مراقب المخازن — الهاتف\nالرابط: ${url}\nاسم المستخدم: ${username}${pw ? `\nكلمة السر: ${pw}` : ""}`;
+  `رَصيد — نسخة الهاتف\nالرابط: ${url}\nاسم المستخدم: ${username}${pw ? `\nكلمة السر: ${pw}` : ""}`;
 
 async function phoneUsers(el) {
   const box = el.querySelector("#phone-users");

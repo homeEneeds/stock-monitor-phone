@@ -14,7 +14,7 @@ import costs from "./costs.js";
 import trade from "./trade.js";
 import pricelist from "./pricelist.js";
 import users from "./users.js";
-import { icon } from "./icons.js";
+import { icon, logo } from "./icons.js";
 
 const SCREENS = { home, store, overview, shortage, items, soon, item, moves, settings, check, costs, trade, pricelist, users };
 const view = document.getElementById("view");
@@ -142,7 +142,7 @@ async function poll() {
       }
     }
   } catch (e) {
-    setDb(false, "تعذر الوصول إلى برنامج مراقب المخازن أو إلى سبيدو: " + e.message);
+    setDb(false, "تعذر الوصول إلى برنامج رَصيد أو إلى سبيدو: " + e.message);
   }
   const secs = state.data?.settings?.poll_seconds || 5;
   pollTimer = setTimeout(poll, secs * 1000);
@@ -201,8 +201,9 @@ function showLogin() {
   const box = document.createElement("div");
   box.id = "pc-login";
   box.innerHTML = `<form class="win lockbox" aria-labelledby="pl-title">
-      <div class="win-head"><span class="lock-chip">${icon("lock", 16)}</span><h2 id="pl-title">مراقب المخازن — تسجيل الدخول</h2></div>
+      <div class="win-head"><span class="lock-chip">${icon("lock", 16)}</span><h2 id="pl-title">رَصيد — تسجيل الدخول</h2></div>
       <div class="win-body">
+        <div class="login-logo">${logo(64)}<b>رَصيد</b><span>مخزونك لحظة بلحظة</span></div>
         <div class="f"><label for="pl-user">اسم المستخدم</label><input id="pl-user" autocomplete="username" autocapitalize="none" spellcheck="false" dir="ltr" required></div>
         <div class="f"><label for="pl-pass">كلمة السر</label><input id="pl-pass" type="password" autocomplete="current-password" required></div>
         <button class="primary" type="submit">${icon("unlock", 18)}<span>دخول</span></button>
@@ -257,6 +258,51 @@ function applyAccount() {
   const ping = () => { if (document.visibilityState === "visible") fetch("/api/auth/ping", { method: "POST" }).catch(() => {}); };
   ping(); setInterval(ping, 60000);
   document.addEventListener("visibilitychange", ping);
+}
+
+// ---------- «المظهر»: theme, light / dark and text size, saved on this device ----------
+const LOOK_KEY = "sm_look";
+const getLook = () => { try { return { theme: "kraft", mode: "light", fs: "m", ...JSON.parse(localStorage.getItem(LOOK_KEY) || "{}") }; } catch { return { theme: "kraft", mode: "light", fs: "m" }; } };
+const darkMq = window.matchMedia("(prefers-color-scheme: dark)");
+function applyLook(l = getLook()) {
+  const d = document.documentElement;
+  d.dataset.theme = l.theme; d.dataset.fs = l.fs;
+  d.dataset.mode = l.mode === "dark" || (l.mode === "auto" && darkMq.matches) ? "dark" : "light";
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = getComputedStyle(d).getPropertyValue("--ink-bg").trim() || "#2a2119";
+}
+darkMq.addEventListener("change", () => applyLook());
+function openLook() {
+  document.getElementById("look-pop")?.remove();
+  const l = getLook();
+  const seg = (key, opts) => `<div class="seg" role="group">${opts.map(([v, t]) =>
+    `<button type="button" class="pill${l[key] === v ? " on" : ""}" data-k="${key}" data-v="${v}" aria-pressed="${l[key] === v}">${t}</button>`).join("")}</div>`;
+  const pop = document.createElement("div");
+  pop.id = "look-pop"; pop.className = "look-pop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "المظهر");
+  pop.innerHTML = `<h2><span>المظهر</span><button type="button" class="icon-btn" id="look-x" aria-label="إغلاق">${icon("x", 16)}</button></h2>
+    <div class="look-row"><span>الشكل</span>${seg("theme", [["kraft", "كرتون"], ["formal", "رسمي"]])}</div>
+    <div class="look-row"><span>الإضاءة</span>${seg("mode", [["light", "نهاري"], ["dark", "ليلي"], ["auto", "تلقائي"]])}</div>
+    <div class="look-row"><span>حجم الخط</span>${seg("fs", [["m", '<span class="fs-a" style="font-size:13px">أ</span>'], ["l", '<span class="fs-a" style="font-size:16px">أ</span>'], ["xl", '<span class="fs-a" style="font-size:19px">أ</span>']])}</div>
+    <p class="sub" style="margin:0">يُحفظ على هذا الجهاز فقط.</p>`;
+  document.body.append(pop);
+  pop.querySelectorAll("button[data-k]").forEach((b) => b.onclick = () => {
+    const n = { ...getLook(), [b.dataset.k]: b.dataset.v };
+    localStorage.setItem(LOOK_KEY, JSON.stringify(n)); applyLook(n); openLook();
+    document.querySelector(`#look-pop button[data-k="${b.dataset.k}"][data-v="${b.dataset.v}"]`)?.focus();
+  });
+  const close = () => { pop.remove(); document.removeEventListener("keydown", esc); document.getElementById("look-btn")?.focus(); };
+  const esc = (e) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", esc);
+  pop.querySelector("#look-x").onclick = close;
+  pop.querySelector("button.on")?.focus();
+}
+{
+  applyLook();
+  const b = document.createElement("button");
+  b.type = "button"; b.id = "look-btn"; b.className = "look-btn"; b.title = "الشكل، والوضع الليلي، وحجم الخط";
+  b.innerHTML = `${icon("sun", 16)}<span>المظهر</span>`;
+  b.onclick = () => (document.getElementById("look-pop") ? document.getElementById("look-pop").remove() : openLook());
+  document.querySelector(".rail-foot")?.prepend(b);
 }
 
 sessionStorage.removeItem("pin");   // a reload also locks the settings again

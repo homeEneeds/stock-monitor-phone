@@ -2,6 +2,8 @@
 // Loaded before app.js: it answers the screens' /api/* requests from that snapshot. Read only.
 (function () {
   const C = window.CLOUD || {};
+  // installable as an app (home-screen icon, full screen, opens without a connection): register the offline file at once
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   const SKEY = "sm_cloud_session";
   const READ_ONLY = "نسخة الهاتف للاطلاع فقط — التعديل من كمبيوتر المحل.";
   const NOT_HERE = "هذه الشاشة غير متاحة في نسخة الهاتف — افتحها من كمبيوتر المحل.";
@@ -160,8 +162,9 @@
     const box = document.createElement("div");
     box.id = "cloud-login";
     box.innerHTML = `<form class="win lockbox" style="margin:12vh auto;max-width:360px">
-        <div class="win-head"><h2>مراقب المخازن — الهاتف</h2></div>
+        <div class="win-head"><h2>رَصيد — تسجيل الدخول</h2></div>
         <div class="win-body" style="display:flex;flex-direction:column;gap:12px">
+          <div class="login-logo"><img src="logo.svg" width="64" height="64" alt=""><b>رَصيد</b><span>مخزونك لحظة بلحظة</span></div>
           <div class="f"><label for="cl-email">اسم المستخدم</label><input id="cl-email" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" dir="ltr" required></div>
           <div class="f"><label for="cl-pass">كلمة السر</label><input id="cl-pass" type="password" autocomplete="current-password" required></div>
           <button class="primary" type="submit">دخول</button>
@@ -200,16 +203,16 @@
     #cloud-out{min-height:36px;padding:0 14px;font-size:13px;font-weight:700;box-shadow:none;background:transparent;color:var(--on-ink);border:2px solid var(--on-ink-muted)}
     #cloud-out:active{transform:none}
     /* the sale price: the number people ask about first, so it is big and on its own tape-orange label */
-    .it .meta2 .sale{display:flex;width:fit-content;align-items:baseline;gap:6px;margin:6px 0 2px;padding:3px 10px;background:var(--lime);color:var(--ink);font-size:16px;font-weight:700}
-    .it .meta2 .sale b{font-size:22px;color:var(--ink)}
+    .it .meta2 .sale{display:flex;width:fit-content;align-items:baseline;gap:6px;margin:6px 0 2px;padding:3px 10px;background:var(--lime);color:var(--on-lime);font-size:16px;font-weight:700}
+    .it .meta2 .sale b{font-size:22px;color:var(--on-lime)}
     .it .meta2 .sale.none{background:transparent;font-size:13px;padding:0;margin:0}
     .it .meta2 .sale.none b{font-size:13px}
-    .shortlist .sale{display:inline-flex;align-items:baseline;gap:4px;padding:1px 8px;background:var(--lime);color:var(--ink);font-weight:700}
-    .shortlist .sale b{font-size:18px;color:var(--ink)}
+    .shortlist .sale{display:inline-flex;align-items:baseline;gap:4px;padding:1px 8px;background:var(--lime);color:var(--on-lime);font-weight:700}
+    .shortlist .sale b{font-size:18px;color:var(--on-lime)}
     td.sale-cell{font-size:18px!important;font-weight:700!important;color:var(--ink)}
-    .kpi-sale{background:var(--lime)!important;border-color:var(--ink)!important}
-    .kpi-sale .kpi-l,.kpi-sale .kpi-s{color:var(--ink)!important}
-    .kpi-sale .kpi-n{font-size:36px!important;color:var(--ink)!important}`;
+    .kpi-sale{background:var(--lime)!important;border-color:var(--frame)!important}
+    .kpi-sale .kpi-l,.kpi-sale .kpi-s{color:var(--on-lime)!important}
+    .kpi-sale .kpi-n{font-size:36px!important;color:var(--on-lime)!important}`;
   document.head.append(st);
   window.__cloudLogout = () => { dropSession(); try { store.removeItem("sm_started"); } catch {} location.hash = ""; location.reload(); };
 })();

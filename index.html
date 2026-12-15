@@ -3,16 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>مراقب المخازن — الهاتف</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='2'%20fill='%23ff5a1f'/%3E%3Cpath%20d='M9.5%2011H18a4.5%204.5%200%200%201%204.5%204.5V16a6%206%200%200%201-6%206H9'%20fill='none'%20stroke='%232a2119'%20stroke-width='3'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E">
+  <title>رَصيد — الهاتف</title>
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="simple.css">
+  <link rel="stylesheet" href="themes.css">
+  <meta name="theme-color" content="#2a2119">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="رَصيد">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <script>/* the look saved on this device, set before the page draws (no flash) */
+    try { const l = JSON.parse(localStorage.getItem("sm_look") || "{}"), d = document.documentElement;
+      d.dataset.theme = l.theme || "kraft"; d.dataset.fs = l.fs || "m";
+      d.dataset.mode = l.mode === "dark" || (l.mode === "auto" && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light"; } catch {}</script>
 </head>
 <body>
   <aside class="rail">
-    <a class="brand" href="#/home" aria-label="مراقب المخازن — الصفحة الرئيسية">
-      <svg class="mark" width="36" height="36" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect class="mk-bg" width="32" height="32" rx="2"/><path class="mk-stroke" d="M9.5 11H18a4.5 4.5 0 0 1 4.5 4.5V16a6 6 0 0 1-6 6H9" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span class="brand-text"><span class="brand-name">مراقب المخازن</span><span class="brand-sub">مربوط بسبيدو</span></span>
+    <a class="brand" href="#/home" aria-label="رَصيد — الصفحة الرئيسية">
+      <svg class="mark" width="36" height="36" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect class="mk-bg" width="32" height="32" rx="7"/><rect class="mk-fg" x="6.5" y="17.5" width="8.5" height="8" rx="1"/><rect class="mk-fg" x="17" y="17.5" width="8.5" height="8" rx="1"/><rect class="mk-fill" x="11.75" y="6.5" width="8.5" height="8" rx="1"/><path class="mk-check" d="M13.8 10.6l1.6 1.6 3-3.2"/></svg>
+      <span class="brand-text"><span class="brand-name">رَصيد</span><span class="brand-sub">مخزونك لحظة بلحظة</span></span>
     </a>
     <nav class="tabs" id="tabs" aria-label="التنقل الرئيسي">
       <div class="tab-group" aria-hidden="true">كل يوم</div>

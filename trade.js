@@ -4,6 +4,7 @@ import { state, api, esc, exportXlsx, fmtDate, localISO, today, reportPass, lock
   setParams, itemSupplierOf, supplierName } from "./core.js";
 import { normalize } from "./normalize.js";
 import { icon } from "./icons.js";
+import { fold, bindFolds } from "./fold.js";
 
 const NF = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 const NF0 = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
@@ -125,13 +126,13 @@ function kpisHtml(mode, t, p, data, prevData, hasPrev, counts) {
     kpi("القطع المباعة", num(t.soldQty), delta(t.soldQty, p?.soldQty, hasPrev)),
     kpi("فواتير البيع", num(data.sales_bills), delta(data.sales_bills, prevData?.sales_bills, hasPrev)),
     kpi("المرتجعات", money(t.retValue), `<span class="kpi-s">${num(t.retQty)} قطعة</span>`),
-  ].join("");
+  ];
   if (mode === "buys") return [
     kpi("كلفة المشتريات", money(t.buyValue), delta(t.buyValue, p?.buyValue, hasPrev, false)),
     kpi("القطع المشتراة", num(t.buyQty), delta(t.buyQty, p?.buyQty, hasPrev, false)),
     kpi("فواتير الشراء", num(data.buy_bills), delta(data.buy_bills, prevData?.buy_bills, hasPrev, false)),
     kpi("مرتجعات الشراء", money(t.bretValue)),
-  ].join("");
+  ];
   return [
     kpi("كلفة المشتريات", money(t.buyValue), `<span class="kpi-s">ما دفعته في فواتير الشراء</span>`),
     kpi("قيمة المبيعات", money(t.soldValue)),
@@ -139,7 +140,17 @@ function kpisHtml(mode, t, p, data, prevData, hasPrev, counts) {
     kpi("شراء زائد", num(counts.over), "", "c-stagnant"),
     kpi("شراء أقل من البيع", num(counts.under), "", "c-soon"),
     kpi("متوازن", num(counts.ok), "", "c-ok"),
-  ].join("");
+  ];
+}
+
+// the summary first: three big numbers and one line on what changed; the rest of the numbers and the notes fold away
+function showSummary(el, cards, alert) {
+  el.querySelector("#summary").innerHTML = `<div class="kpis kpis-hero">${cards.slice(0, 3).join("")}</div>${alert}`;
+  el.querySelector("#kpis").innerHTML = cards.slice(3).join("");
+  queueMicrotask(() => {   // the notes are written right after this
+  const nNotes = el.querySelector("#notes").querySelectorAll(".card-note").length;
+  el.querySelector(".trade-more .fold-note").textContent = [cards.length > 3 ? `${cards.length - 3} أرقام` : "", nNotes ? `${nNotes} ملاحظات` : ""].filter(Boolean).join(" · ") || "لا شيء إضافي";
+  });
 }
 
 // ---------- render ----------
@@ -191,10 +202,16 @@ async function draw(el, { fresh = false } = {}) {
   const counts = { over: 0, under: 0, ok: 0 };
   items.forEach((x) => { if (x.v) counts[x.v]++; });
 
-  el.querySelector("#kpis").innerHTML = kpisHtml(mode, t, pt, data, prevData, hasPrev, counts);
   const diff = t.soldValue - t.buyValue;
-  el.querySelector("#summary").innerHTML = mode === "compare"
-    ? `<div class="trade-sum">${icon("moves", 20)}<span>اشتريت بـ <b class="fnum">${money(t.buyValue)}</b> وبعت بـ <b class="fnum">${money(t.soldValue)}</b> — ${diff >= 0 ? "المبيعات أكثر من المشتريات بـ" : "المشتريات أكثر من المبيعات بـ"} <b class="fnum">${money(Math.abs(diff))}</b></span></div>` : "";
+  const change = (now, before, word, goodUp = true) => {
+    if (!hasPrev || !before) return `<div class="alert-line a-ok">${icon("info", 20)}<span>${word} في الفترة: <b class="fnum">${money(now)}</b></span></div>`;
+    const pc = Math.round((now - before) / before * 100), up = pc >= 0;
+    return `<div class="alert-line ${up === goodUp ? "a-ok" : "a-warn"}">${icon(up ? "trade" : "alert", 20)}<span>${word} ${up ? "أعلى" : "أقل"} من الفترة السابقة بـ <b class="fnum">${NF.format(Math.abs(pc))}%</b> (${money(now)} مقابل ${money(before)})</span></div>`;
+  };
+  const alert = mode === "compare"
+    ? `<div class="alert-line ${counts.over > counts.under ? "a-warn" : "a-ok"}">${icon("moves", 20)}<span>اشتريت بـ <b class="fnum">${money(t.buyValue)}</b> وبعت بـ <b class="fnum">${money(t.soldValue)}</b> — ${diff >= 0 ? "المبيعات أكثر من المشتريات بـ" : "المشتريات أكثر من المبيعات بـ"} <b class="fnum">${money(Math.abs(diff))}</b></span></div>`
+    : mode === "sales" ? change(t.soldValue, pt.soldValue, "المبيعات") : change(t.buyValue, pt.buyValue, "المشتريات", false);
+  showSummary(el, kpisHtml(mode, t, pt, data, prevData, hasPrev, counts), alert);
   el.querySelector("#notes").innerHTML = [
     data.first_date && per.from < data.first_date ? `<div class="card-note n-hint">${icon("info", 18)}<span>الحركات المسجّلة في سبيدو تبدأ من ${fmtDate(data.first_date)} — الفترة المختارة تشمل أياماً قبلها بلا بيانات.</span></div>` : "",
     !hasPrev ? `<div class="card-note n-hint">${icon("info", 18)}<span>لا توجد بيانات كافية للفترة السابقة (${fmtDate(prev.from)} – ${fmtDate(prev.to)})، لذلك لا تظهر المقارنة بها.</span></div>` : "",
@@ -266,13 +283,12 @@ function drawUsers(el, data, prevData, hasPrev, per, prev, store) {
   const val = (r) => (sort === "share" ? r.value : r[sort]);
   rows.sort((a, b) => { const x = val(a), y = val(b); return (typeof x === "string" ? x.localeCompare(y, "ar") : x - y) * (dir === "asc" ? 1 : -1); });
   const top = [...rows].sort((a, b) => b.value - a.value)[0];
-  el.querySelector("#kpis").innerHTML = [
+  showSummary(el, [
     kpi("قيمة المبيعات", money(all)),
     kpi("فواتير البيع", num(allBills)),
     kpi("متوسط الفاتورة", money(allBills ? all / allBills : 0)),
     kpi("أعلى مستخدم", top ? esc(top.user) : "—", top && all ? `<span class="kpi-s">${NF.format(Math.round(top.value / all * 1000) / 10)}% من المبيعات</span>` : "", "kpi-text"),
-  ].join("");
-  el.querySelector("#summary").innerHTML = "";
+  ], top && all ? `<div class="alert-line a-ok">${icon("user", 20)}<span>«${esc(top.user)}» باع أكثر من الجميع: <b class="fnum">${money(top.value)}</b> من <b class="fnum">${money(all)}</b></span></div>` : "");
   el.querySelector("#notes").innerHTML = [
     !hasPrev ? `<div class="card-note n-hint">${icon("info", 18)}<span>لا توجد بيانات كافية للفترة السابقة (${fmtDate(prev.from)} – ${fmtDate(prev.to)})، لذلك لا تظهر المقارنة بها.</span></div>` : "",
     `<div class="card-note n-hint">${icon("info", 18)}<span>المستخدم هو صاحب حساب سبيدو الذي أنشأ فاتورة البيع. حسابا «امير» و«امير عمار» يُعرضان كشخص واحد.</span></div>`,
@@ -358,8 +374,7 @@ function render(el) {
       </div>
     </section>
     <div id="summary"></div>
-    <div class="kpis" id="kpis"></div>
-    <div id="notes" class="cost-notes"></div>
+    <div class="trade-more">${fold("trade-more", "أرقام أخرى وملاحظات", `<div class="kpis" id="kpis"></div><div id="notes" class="cost-notes"></div>`, { ic: "info", note: " " })}</div>
     <section class="win rep">
       <div class="win-head"><h2 id="tbl-title">المواد</h2><span class="win-count" id="count">0</span></div>
       <div class="rep-search noprint"><span class="rs-ic">${icon("search", 20)}</span>
@@ -392,6 +407,7 @@ function render(el) {
   el.querySelector("#lockr").hidden = !(state.reportLock.set && state.reportLock.locked.includes("trade"));
   el.querySelector("#lockr").onclick = () => { lockReports(); cache.clear(); window.__renderRoute(); };
   el.querySelector("#print").onclick = () => window.print();
+  bindFolds(el);
   el.querySelector("#export").onclick = () => {
     const { mode, cols, items, per } = el._export || {}; if (!cols) return;
     exportXlsx(`البيع والشراء - ${MODES[mode]} - ${per.from} إلى ${per.to}`, ["الترتيب", "رقم", ...cols.map((c) => c.label)],

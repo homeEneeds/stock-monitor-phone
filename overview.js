@@ -4,6 +4,7 @@
 import { state, getJSON, STATUS, STATUS_ORDER, fmt, esc, fmtDate, setParams } from "./core.js";
 import { normalize } from "./normalize.js";
 import { icon } from "./icons.js";
+import { fold, bindFolds } from "./fold.js";
 
 const NF0 = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const money = (n) => NF0.format(Math.round(n || 0));
@@ -44,6 +45,28 @@ function decisions(s) {
     + card("c-stagnant", "clock", "راكدة — صرّفها", stag.length, `${fmt(stag.reduce((a, r) => a + qty(r), 0))} قطعة بلا بيع منذ ${state.data.settings.stagnant_days} يوماً`, itemsLink(s, { status: "stagnant" }), "عرضها")
     + card("c-negative", "alert", "صحّحها في سبيدو", fix.length, "رصيد سالب أو كمية غير طبيعية", "#/check", "فحص البيانات")
     + card("c-low", "tag", "بلا سعر بيع", noPrice.length, "متوفرة لكن سعرها غير مسجّل في سبيدو", "#/pricelist?sort=sale_price&dir=asc", "قائمة الأسعار");
+}
+
+// the summary every visit starts with: three numbers and the one thing to do first
+function hero(s) {
+  const { rows, qty } = s;
+  const order = rows.filter((r) => (r.status === "soon" || (r.status === "out" && r.sold_30 > 0)));
+  const out = order.filter((r) => r.status === "out");
+  const fix = rows.filter((r) => r.status === "negative" || r.abnormal);
+  const avail = rows.filter((r) => qty(r) > 0 && !r.abnormal);
+  const value = avail.reduce((a, r) => a + qty(r) * (r.sale_price || 0), 0);
+  const soldValue = rows.reduce((a, r) => a + (r.sold_30 || 0) * (r.sale_price || 0), 0);
+  const k = (l, n, sub, cls = "", href = "") => `<${href ? `a href="${href}"` : "div"} class="win kpi ${cls}${href ? " link dec-k" : ""}"><span class="kpi-l">${l}</span><span class="kpi-n fnum">${n}</span><span class="kpi-s">${sub}</span></${href ? "a" : "div"}>`;
+  const alert = out.length
+    ? `<a class="alert-line a-bad" href="${itemsLink(s, { view: "soon" })}">${icon("alert", 20)}<span><b class="fnum">${fmt(out.length)}</b> مادة نافدة وما زالت تُباع — اطلبها اليوم</span>${icon("chevron", 16)}</a>`
+    : order.length
+    ? `<a class="alert-line a-warn" href="${itemsLink(s, { view: "soon" })}">${icon("clock", 20)}<span><b class="fnum">${fmt(order.length)}</b> مادة ستنفد خلال ${state.data.settings.soon_days} أيام — اطلبها قبل أن تنفد</span>${icon("chevron", 16)}</a>`
+    : fix.length
+    ? `<a class="alert-line a-warn" href="#/check">${icon("alert", 20)}<span><b class="fnum">${fmt(fix.length)}</b> مادة رصيدها سالب أو غير طبيعي — صحّحها في سبيدو</span>${icon("chevron", 16)}</a>`
+    : `<div class="alert-line a-ok">${icon("check-circle", 20)}<span>لا شيء عاجل اليوم — المخزون بخير</span></div>`;
+  return `<div class="kpis kpis-hero">${k("تحتاج طلب", fmt(order.length), `منها ${fmt(out.length)} نافدة`, order.length ? "c-soon" : "", itemsLink(s, { view: "soon" }))
+    + k("قيمة البضاعة", money(value), "بسعر البيع، تقريبية")
+    + k("مبيع 30 يوماً", money(soldValue), "قيمة تقريبية")}</div>${alert}`;
 }
 
 function kpis(s) {
@@ -119,6 +142,7 @@ function panels(s) {
 
 function draw(el) {
   const s = scope(params());
+  el.querySelector("#d-hero").innerHTML = hero(s);
   el.querySelector("#decisions").innerHTML = decisions(s);
   el.querySelector("#d-kpis").innerHTML = kpis(s);
   el.querySelector("#d-panels").innerHTML = panels(s);
@@ -158,10 +182,10 @@ function render(el) {
         <span class="d-scope" id="d-scope"></span>
       </div>
     </section>
-    <h2 class="d-h">${icon("check-circle", 18)} القرارات</h2>
-    <div class="decisions" id="decisions"></div>
-    <div class="kpis" id="d-kpis"></div>
-    <div class="dgrid" id="d-panels"></div>
+    <div id="d-hero"></div>
+    ${fold("dash-decisions", "القرارات", `<div class="decisions" id="decisions"></div>`, { open: true, ic: "check-circle", note: "ما تفعله اليوم" })}
+    ${fold("dash-kpis", "أرقام المخزون", `<div class="kpis" id="d-kpis"></div>`, { ic: "boxes", note: "المواد، القطع، القيمة، المبيع" })}
+    ${fold("dash-panels", "التفاصيل", `<div class="dgrid" id="d-panels"></div>`, { ic: "chart", note: "الحالة، المخازن، المجموعات، الأكثر مبيعاً، الراكدة" })}
     <section class="win dpanel wide" id="d-today" hidden><div class="win-head">${icon("moves", 16)}<h2>نشاط اليوم</h2>
       <a class="win-act" href="#/moves">الحركات ${icon("chevron", 14)}</a></div><div class="win-body"></div></section>`;
   const q = el.querySelector("#d-q"), st = el.querySelector("#d-store"), ct = el.querySelector("#d-cat");
@@ -175,8 +199,9 @@ function render(el) {
   st.onchange = set; ct.onchange = set;
   el.querySelector("#d-reset").onclick = () => { q.value = ""; st.value = ""; ct.value = ""; set(); };
   el.querySelector("#print").onclick = () => window.print();
+  bindFolds(el);
   draw(el);
   today(el);
 }
 
-export default { render, onData: (el) => { if (el.querySelector("#decisions")) { draw(el); today(el); } }, onParams: (el) => { if (el.querySelector("#decisions")) draw(el); } };
+export default { render, onData: (el) => { if (el.querySelector("#d-hero")) { draw(el); today(el); } }, onParams: (el) => { if (el.querySelector("#decisions")) draw(el); } };

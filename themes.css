@@ -1,0 +1,139 @@
+/* رَصيد — the look each person picks under «المظهر»: theme (kraft / formal), light or dark, and text size.
+   Set on <html> as data-theme, data-mode and data-fs (saved per device). Only tokens change here, plus a few
+   shapes the formal theme draws differently. */
+:root {
+  --ink-bg: var(--ink);      /* dark blocks: the menu, window heads, selected pills */
+  --on-lime: var(--ink);     /* text on the orange (accent) blocks */
+  --frame: var(--ink);       /* 2px frames of boxes, buttons and fields */
+}
+
+/* ---------- كرتون — ليلي ---------- */
+html[data-mode="dark"] {
+  color-scheme: dark;
+  --paper: #17130f; --surface: #221c17; --surface-2: #2b241d;
+  --rule: #3a3128; --rule-strong: #4d4236; --kraft: #050403;
+  --control-edge: #8c7a66; --frame: #6e5f50;
+  --ink: #f1e8db; --ink-2: #dccfbe; --ink-3: #3a3027; --muted: #c2b19c;
+  --ink-bg: #0d0a08; --on-ink: #f1e8db; --on-ink-muted: #b9a68f;
+  --lime: #ff6a33; --on-lime: #1a120c; --cobalt: #ffab7a;
+  --danger: #ff8a7d; --danger-tint: #3b1714;
+  --out: #ff8a7d;      --out-tint: #3b1714;
+  --soon: #ffb366;     --soon-tint: #3a2410;
+  --low: #e8c75a;      --low-tint: #332a0e;
+  --ok: #8fd18f;       --ok-tint: #16301a;
+  --stagnant: #b9a4ff; --stagnant-tint: #241c3d;
+  --negative: #ff8fb0; --negative-tint: #3a1322;
+  --new: #6fd6c3;      --new-tint: #0f2e29;
+  --print-ink: #000000; --print-paper: #ffffff;
+}
+
+/* ---------- رسمي — نهاري ---------- */
+html[data-theme="formal"] {
+  --paper: #f3f5f8; --surface: #ffffff; --surface-2: #f2f5f9;
+  --rule: #e4e8ee; --rule-strong: #ccd4df; --kraft: rgba(16, 24, 40, .10);
+  --control-edge: #c3ccd8; --frame: #d5dce6;
+  --ink: #1b2533; --ink-2: #364254; --ink-3: #2a3647; --muted: #4b5768;
+  --ink-bg: #1e2a3b; --on-ink: #f3f6fa; --on-ink-muted: #b4bfcd;
+  --lime: #2f6fde; --on-lime: #ffffff; --cobalt: #1d55b8;
+  --r-window: 10px; --r-button: 8px; --r-input: 8px; --r-chip: 999px;
+  --box-shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 2px 8px rgba(16, 24, 40, .06);
+  --btn-shadow: none; --btn-primary-shadow: none; --carved: none;
+  --font-head: "Segoe UI Semibold", "Dubai Medium", "Segoe UI", Tahoma, sans-serif;
+}
+/* ---------- رسمي — ليلي ---------- */
+html[data-theme="formal"][data-mode="dark"] {
+  --paper: #0f141b; --surface: #171e28; --surface-2: #1e2733;
+  --rule: #2a3442; --rule-strong: #3a4656; --kraft: rgba(0, 0, 0, .35);
+  --control-edge: #4a5868; --frame: #344152;
+  --ink: #e8edf4; --ink-2: #cdd6e1; --ink-3: #253041; --muted: #a8b4c3;
+  --ink-bg: #0b1017; --on-ink: #e8edf4; --on-ink-muted: #9fadbf;
+  --lime: #5b93f0; --on-lime: #07111f; --cobalt: #8db6ff;
+  --box-shadow: 0 1px 2px rgba(0, 0, 0, .4);
+}
+/* formal shapes: light window heads, thin frames, no stacked-box offsets */
+html[data-theme="formal"] .win { border-width: 1px; }
+html[data-theme="formal"] .win-head { background: var(--surface-2); color: var(--ink); border-bottom: 1px solid var(--rule); }
+html[data-theme="formal"] .win-head .win-count { background: var(--surface); color: var(--ink); border-color: var(--rule-strong); }
+html[data-theme="formal"] .win-head button.link, html[data-theme="formal"] .win-head a { color: var(--cobalt); }
+html[data-theme="formal"] .win-head svg { color: var(--muted); }
+html[data-theme="formal"] button, html[data-theme="formal"] .btn, html[data-theme="formal"] input,
+html[data-theme="formal"] select, html[data-theme="formal"] .pill { border-width: 1px; }
+html[data-theme="formal"] .shelf.all { box-shadow: var(--box-shadow); }
+html[data-theme="formal"] button:active, html[data-theme="formal"] .btn:active { transform: none; }
+
+/* ---------- حجم الخط ---------- */
+html[data-fs="l"] body { zoom: 1.1; }
+html[data-fs="xl"] body { zoom: 1.22; }
+
+/* ---------- «المظهر»: the small panel that sets all three ---------- */
+.look-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 10px; font-size: var(--fs-12); box-shadow: none; }
+.look-pop { position: fixed; z-index: 90; inset-inline-start: calc(var(--rail-w) + 12px); bottom: 16px; width: min(320px, calc(100vw - 32px));
+  background: var(--surface); color: var(--ink); border: 2px solid var(--frame); border-radius: var(--r-window); box-shadow: var(--box-shadow); padding: var(--s-4); }
+.look-pop h2 { font-size: var(--fs-15); margin: 0 0 var(--s-3); display: flex; justify-content: space-between; align-items: center; }
+.look-pop .look-row { margin-bottom: var(--s-3); }
+.look-pop .look-row > span { display: block; font-size: var(--fs-12); color: var(--muted); margin-bottom: 4px; }
+.look-pop .seg { display: flex; }
+.look-pop .seg .pill { flex: 1; justify-content: center; }
+.look-pop .fs-a { font-weight: 700; }
+@media print { .look-pop, .look-btn { display: none !important; } }
+
+/* ---------- the logo ---------- */
+.mark .mk-bg { fill: var(--lime); }
+.mark .mk-fg { fill: none; stroke: var(--on-lime); stroke-width: 2; }
+.mark .mk-fill { fill: var(--on-lime); }
+.mark .mk-check { fill: none; stroke: var(--lime); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.login-logo { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-bottom: var(--s-2); }
+.login-logo b { font-size: var(--fs-22); }
+.login-logo span { font-size: var(--fs-12); color: var(--muted); }
+.rail-foot .look-btn { width: 100%; justify-content: center; margin-bottom: var(--s-2); background: transparent; color: var(--on-ink); border-color: var(--on-ink-muted); }
+
+/* ---------- «الأعمدة» in the items table head ---------- */
+.cols-slot { margin-inline-start: auto; }
+.cols-dd { position: relative; }
+.cols-dd > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; cursor: pointer; list-style: none;
+  border: 1px solid var(--on-ink-muted); color: var(--on-ink); font-size: var(--fs-13); border-radius: var(--r-button); }
+html[data-theme="formal"] .cols-dd > summary { color: var(--ink); border-color: var(--rule-strong); }
+.cols-dd > summary::-webkit-details-marker { display: none; }
+.cols-dd .cols-n { font-family: var(--font-num); font-size: var(--fs-12); opacity: .85; }
+.cols-dd .dd-menu { position: absolute; inset-inline-end: 0; top: calc(100% + 6px); z-index: 30; min-width: 220px; max-height: 60vh; overflow: auto; color: var(--ink); }
+
+/* ---------- the summary first: three big numbers and one line ---------- */
+.kpis-hero { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom: var(--s-3); }
+.kpis-hero .kpi { padding: var(--s-4) var(--s-5); }
+.kpis-hero .kpi-n { font-size: clamp(26px, 2.6vw, 40px); overflow-wrap: anywhere; }
+a.kpi.dec-k { text-decoration: none; color: inherit; }
+a.kpi.dec-k:hover { background: var(--surface-2); }
+.alert-line { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-4); margin-bottom: var(--s-5);
+  border: 2px solid var(--frame); border-radius: var(--r-window); background: var(--surface); color: var(--ink); text-decoration: none;
+  font-size: var(--fs-15); font-weight: 600; }
+.alert-line > span { flex: 1; }
+.alert-line b { font-size: var(--fs-18); }
+.alert-line.a-bad { background: var(--out-tint); border-color: var(--out); }
+.alert-line.a-bad > svg:first-child { color: var(--out); }
+.alert-line.a-warn { background: var(--soon-tint); border-color: var(--soon); }
+.alert-line.a-warn > svg:first-child { color: var(--soon); }
+.alert-line.a-ok > svg:first-child { color: var(--ok); }
+a.alert-line:hover { filter: brightness(.97); }
+@media (max-width: 720px) { .kpis-hero .kpi-n { font-size: var(--fs-28); } .alert-line { font-size: var(--fs-13); } }
+
+/* ---------- fold-away panels ---------- */
+.fold { margin-bottom: var(--s-4); }
+.fold > summary { display: flex; align-items: center; gap: var(--s-3); min-height: 48px; padding: 0 var(--s-4); cursor: pointer; list-style: none;
+  background: var(--surface); border: 2px solid var(--frame); border-radius: var(--r-window); font-weight: 700; font-size: var(--fs-15); }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary:hover { background: var(--surface-2); }
+.fold > summary:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.fold-t { display: inline-flex; align-items: center; gap: var(--s-2); }
+.fold-note { flex: 1; font-size: var(--fs-12); font-weight: 500; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fold-chev { display: flex; transition: transform var(--dur) var(--ease); }
+.fold[open] > summary .fold-chev { transform: rotate(180deg); }
+.fold[open] > summary { margin-bottom: var(--s-3); }
+.fold-body > .kpis, .fold-body > .dgrid, .fold-body > .decisions { margin-bottom: 0; }
+@media print { .fold > summary { display: none; } }
+
+/* phone width: the menu is a top bar, so «المظهر» is a small icon there and its panel rises from the bottom */
+@media (max-width: 899.98px) {
+  .rail-foot .look-btn { width: var(--hit); height: var(--hit); padding: 0; margin: 0; justify-content: center; flex: none; border: 0; }
+  .rail-foot .look-btn span { display: none; }
+  .look-pop { inset-inline: 12px; width: auto; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+}
