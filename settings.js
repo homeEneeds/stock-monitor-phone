@@ -55,7 +55,7 @@ async function page(el, pinSet) {
   el.innerHTML = `
     <header class="page-head">
       <div class="ph-text"><h1 class="ph-title">الإعدادات</h1><p class="ph-sub">المورّدون، حدود حالات المخزون، ورمز حماية هذه الصفحة.</p></div>
-      <div class="ph-actions">${pinSet ? `<button id="lock" class="secondary">${icon("lock", 18)}<span>قفل الإعدادات</span></button>` : ""}</div>
+      <div class="ph-actions"><button id="fold-all" class="secondary">${icon("chev-down", 18)}<span>فتح الكل</span></button>${pinSet ? `<button id="lock" class="secondary">${icon("lock", 18)}<span>قفل الإعدادات</span></button>` : ""}</div>
     </header>
     ${pinSet ? "" : `<div class="notice warn" role="status">${icon("alert", 20)}<span>الإعدادات غير محمية بعد. أنشئ رمز دخول من نافذة «رمز الدخول» في الأسفل.</span></div>`}
     <div class="settings-grid">
@@ -88,21 +88,33 @@ async function page(el, pinSet) {
           </form>
         </div>
       </section>
-      <section class="win" aria-labelledby="h-stock">
-        <div class="win-head">${icon("settings", 16)}<h2 id="h-stock">إعدادات المخزون</h2></div>
-        <div class="win-body"><form id="sf"></form></div>
+      <section class="win sup-win" aria-labelledby="h-stock">
+        <div class="win-head"><h2 id="h-stock" class="win-toggle-h">
+          <button type="button" class="win-toggle" id="stock-toggle" aria-expanded="false" aria-controls="stock-body">
+            ${icon("settings", 16)}<span>إعدادات المخزون</span>
+            <span class="tg-hint">فتح وتعديل</span><span class="tg-ic">${icon("chevron-down", 18)}</span></button></h2></div>
+        <div class="win-body" id="stock-body" hidden><form id="sf"></form></div>
       </section>
-      <section class="win phone-win" aria-labelledby="h-phone">
-        <div class="win-head">${icon("user", 16)}<h2 id="h-phone">المستخدمون</h2><span class="win-count" id="phone-count">…</span></div>
-        <div class="win-body" id="phone-users"><div class="sub">جارِ التحميل…</div></div>
+      <section class="win sup-win phone-win" aria-labelledby="h-phone">
+        <div class="win-head"><h2 id="h-phone" class="win-toggle-h">
+          <button type="button" class="win-toggle" id="phone-toggle" aria-expanded="false" aria-controls="phone-body">
+            ${icon("user", 16)}<span>المستخدمون</span><span class="win-count" id="phone-count">…</span>
+            <span class="tg-hint">فتح وتعديل</span><span class="tg-ic">${icon("chevron-down", 18)}</span></button></h2></div>
+        <div id="phone-body" hidden><div class="win-body" id="phone-users"><div class="sub">جارِ التحميل…</div></div></div>
       </section>
-      <section class="win" aria-labelledby="h-rlock">
-        <div class="win-head">${icon("lock", 16)}<h2 id="h-rlock">قفل التقارير</h2></div>
-        <div class="win-body"><form id="rlk"></form></div>
+      <section class="win sup-win" aria-labelledby="h-rlock">
+        <div class="win-head"><h2 id="h-rlock" class="win-toggle-h">
+          <button type="button" class="win-toggle" id="rlock-toggle" aria-expanded="false" aria-controls="rlock-body">
+            ${icon("lock", 16)}<span>قفل التقارير</span>
+            <span class="tg-hint">فتح وتعديل</span><span class="tg-ic">${icon("chevron-down", 18)}</span></button></h2></div>
+        <div class="win-body" id="rlock-body" hidden><form id="rlk"></form></div>
       </section>
-      <section class="win" aria-labelledby="h-pin">
-        <div class="win-head">${icon("lock", 16)}<h2 id="h-pin">رمز الدخول</h2></div>
-        <div class="win-body">
+      <section class="win sup-win" aria-labelledby="h-pin">
+        <div class="win-head"><h2 id="h-pin" class="win-toggle-h">
+          <button type="button" class="win-toggle" id="pin-toggle" aria-expanded="false" aria-controls="pin-body">
+            ${icon("lock", 16)}<span>رمز الدخول</span>
+            <span class="tg-hint">فتح وتعديل</span><span class="tg-ic">${icon("chevron-down", 18)}</span></button></h2></div>
+        <div class="win-body" id="pin-body" hidden>
           <p class="sub">${pinSet ? "غيّر الرمز الذي يفتح هذه الصفحة." : "أنشئ رمزاً يحمي هذه الصفحة من التعديل غير المقصود."}</p>
           <form id="pf">
             ${pinSet ? `<div class="f"><label for="pin-old">الرمز الحالي</label><input id="pin-old" name="old" type="password" inputmode="numeric" maxlength="8" required></div>` : ""}
@@ -114,9 +126,21 @@ async function page(el, pinSet) {
       </section>
     </div>`;
   el.querySelector("#lock")?.addEventListener("click", () => { sessionStorage.removeItem("pin"); lockScreen(el); });
-  supToggle(el);
+  foldToggle(el, "sup", "#sup-new-name");
   drawSuppliers(el);
   foldToggle(el, "cls", "#cls-new-name");
+  foldToggle(el, "stock");
+  foldToggle(el, "phone");
+  foldToggle(el, "rlock");
+  foldToggle(el, "pin", null, !pinSet);   // no code yet: open, so it gets made
+  const all = el.querySelector("#fold-all");
+  const sync = () => { const anyShut = [...el.querySelectorAll(".win-toggle")].some((b) => b.getAttribute("aria-expanded") !== "true");
+    all.querySelector("span").textContent = anyShut ? "فتح الكل" : "إغلاق الكل"; };
+  all.onclick = () => { const open = all.querySelector("span").textContent === "فتح الكل";
+    el.querySelectorAll(".win-toggle").forEach((b) => { if ((b.getAttribute("aria-expanded") === "true") !== open) b.click(); });
+    if (open) document.activeElement?.blur(); sync(); window.scrollTo(0, 0); };
+  el.querySelectorAll(".win-toggle").forEach((b) => b.addEventListener("click", sync));
+  sync();
   drawClasses(el);
   settingsForm(el);
   pinForm(el, pinSet);
@@ -161,17 +185,6 @@ async function reportLockForm(el) {
 
 // ---------- suppliers ----------
 // Folded by default so the list doesn't push the other windows down; the choice is remembered.
-function supToggle(el) {
-  const btn = el.querySelector("#sup-toggle"), body = el.querySelector("#sup-body");
-  const set = (open) => {
-    body.hidden = !open;
-    btn.setAttribute("aria-expanded", open);
-    btn.querySelector(".tg-hint").textContent = open ? "إغلاق" : "فتح وتعديل";
-    localStorage.setItem("sup-open", open ? "1" : "");
-  };
-  set(localStorage.getItem("sup-open") === "1");
-  btn.onclick = () => { set(body.hidden); if (!body.hidden) el.querySelector("#sup-new-name").focus(); };
-}
 async function drawSuppliers(el) {
   await loadSuppliers();
   const box = el.querySelector("#sups");
@@ -214,7 +227,8 @@ async function drawSuppliers(el) {
 }
 
 // ---------- classifications (التصنيفات) ----------
-function foldToggle(el, key, focusSel) {
+// Every settings window folds; each one remembers whether it was left open.
+function foldToggle(el, key, focusSel = null, open0 = false) {
   const btn = el.querySelector(`#${key}-toggle`), body = el.querySelector(`#${key}-body`);
   const set = (open) => {
     body.hidden = !open;
@@ -222,8 +236,8 @@ function foldToggle(el, key, focusSel) {
     btn.querySelector(".tg-hint").textContent = open ? "إغلاق" : "فتح وتعديل";
     localStorage.setItem(`${key}-open`, open ? "1" : "");
   };
-  set(localStorage.getItem(`${key}-open`) === "1");
-  btn.onclick = () => { set(body.hidden); if (!body.hidden) el.querySelector(focusSel).focus(); };
+  set(open0 || localStorage.getItem(`${key}-open`) === "1");
+  btn.onclick = () => { set(body.hidden); if (!body.hidden && focusSel) el.querySelector(focusSel)?.focus(); };
 }
 async function drawClasses(el) {
   try { await loadClasses(); } catch (err) { el.querySelector("#clss").innerHTML = `<div class="empty small">${esc(err.message)}</div>`; return; }

@@ -645,3 +645,6 @@ tr.picked > td { background: color-mix(in srgb, var(--lime) 12%, var(--surface))
 td.clscell { white-space: nowrap; font-size: var(--fs-13); }
 .cost-filter { display: flex; gap: var(--s-3); margin-bottom: var(--s-3); }
 #s-cls-l { display: flex; flex-direction: column; align-items: stretch; gap: 4px; margin: var(--s-3) 0; } #s-cls-l[hidden] { display: none; }
+/* الإعدادات: every window is a fold-away list, stacked one under the other */
+.settings-grid { grid-template-columns: 1fr; gap: var(--s-3); }
+.settings-grid > .sup-win:has(.win-toggle[aria-expanded="false"]) .win-head { border-bottom: 0; }
