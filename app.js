@@ -226,12 +226,14 @@ function showLogin() {
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.detail || "تعذر الدخول");
       sessionStorage.setItem("sm_fresh", "1");
+      sessionStorage.setItem(WIN_KEY, "1");
       location.hash = ""; location.reload();
     } catch (err) { form.querySelector("#pl-msg").textContent = err.message; btn.disabled = false; }
   };
   box.querySelector("#pl-user").focus();
 }
 window.__showLogin = showLogin;
+const WIN_KEY = "sm_win";   // set when this window signed in
 
 function applyAccount() {
   const me = state.me;
@@ -310,9 +312,15 @@ function openLook() {
 }
 
 sessionStorage.removeItem("pin");   // a reload also locks the settings again
+// Closing the program signs out: the sign-in belongs to the window it was made in. sessionStorage lives as long as that
+// window (a refresh keeps it); a window opened later, even while Edge still runs in the background, starts without it.
 (async () => {
   try {
     const a = await getJSON("/api/auth/me");
+    if (a.required && a.user && !sessionStorage.getItem(WIN_KEY)) {
+      await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+      return showLogin();
+    }
     if (a.required && !a.user) return showLogin();
     state.me = a.user || null;
   } catch { /* older server or offline: carry on */ }
