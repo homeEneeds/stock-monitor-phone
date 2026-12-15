@@ -160,7 +160,8 @@ function panelHtml(p) {
     .sort((a, b) => a[0] - b[0]);
   const v = (k) => esc(p.get(k) ?? "");
   return `
-    <div class="win-head"><h2>الفلاتر</h2><span class="win-act"><button class="link" id="f-clear">مسح الكل</button></span></div>
+    <div class="win-head"><h2>الفلاتر</h2><span class="win-act"><button class="link" id="f-clear">مسح الكل</button>
+      <button type="button" class="icon-btn ghost" id="f-close" aria-label="إغلاق الفلاتر">${icon("x", 18)}</button></span></div>
     <div class="win-body">
     <div class="f"><label>الحالة</label>${pills("status", STATUS_ORDER.map((s) => ({ v: s, label: STATUS[s].label, st: s })), csv(p, "status"), "الحالة")}</div>
     <div class="f"><label>موجودة في المخزن</label>${pills("in", stores.map((s) => ({ v: s.code, label: s.name })), csv(p, "in"), "موجودة في المخزن")}</div>
@@ -315,8 +316,25 @@ function bindPickBar(el) {
 
 // ---------- table ----------
 let lastRows = [];
+// «الفلاتر» opens as a panel over the page, so the table keeps the full width; the button shows how many are on
+const NOT_FILTERS = new Set(["view", "low", "sort", "dir", "q", "cols"]);
+function filterCount(p) { let n = 0; for (const [k, v] of p) if (!NOT_FILTERS.has(k) && v !== "") n++; return n; }
+function drawerOpen(el, open) {
+  const d = el.querySelector("#f-drawer"), b = el.querySelector("#f-open"); if (!d || !b) return;
+  d.hidden = !open; el.querySelector("#f-back").hidden = !open; b.setAttribute("aria-expanded", open);
+  if (open) d.querySelector("#f-close")?.focus(); else b.focus();
+}
+function bindDrawer(el) {
+  el.querySelector("#f-open").onclick = () => drawerOpen(el, el.querySelector("#f-drawer").hidden);
+  el.querySelector("#f-back").onclick = () => drawerOpen(el, false);
+  el.querySelector("#f-drawer").addEventListener("click", (e) => { if (e.target.closest("#f-close")) drawerOpen(el, false); });
+  el.querySelector("#f-drawer").addEventListener("keydown", (e) => { if (e.key === "Escape") drawerOpen(el, false); });
+}
+
 function renderTable(el, { keepScroll = true } = {}) {
   const p = currentParams();
+  const fn = el.querySelector("#f-n");
+  if (fn) { const n = filterCount(p); fn.hidden = !n; fn.textContent = n; }
   const cols = visibleCols(state.data.stores);
   const sort = p.get("sort") || (p.get("view") === "soon" ? "urgency" : "status");
   const dir = p.get("dir") || (sort === "status" ? "asc" : "desc");
@@ -376,7 +394,8 @@ function render(el) {
       </div>
     </header>
     <div class="items-layout">
-      <aside class="filters win noprint"></aside>
+      <div class="f-back noprint" id="f-back" hidden></div>
+      <aside class="filters win noprint" id="f-drawer" aria-label="الفلاتر" hidden></aside>
       <section class="items-main">
         <div class="printtitle">المواد والأرصدة — ${fmtDate(today())}</div>
         <div class="kpis noprint">
@@ -384,7 +403,9 @@ function render(el) {
           <div class="win kpi c-soon"><span class="kpi-l">نافدة أو ستنفد</span><span class="kpi-n fnum" id="k-short">0</span></div>
         </div>
         <section class="win rep">
-          <div class="win-head"><h2>المواد</h2><span class="win-count" id="count">0</span><span class="cols-slot"></span></div>
+          <div class="win-head"><h2>المواد</h2><span class="win-count" id="count">0</span>
+            <button type="button" class="f-open noprint" id="f-open" aria-expanded="false" aria-controls="f-drawer">${icon("filter", 16)}<span>الفلاتر</span><b class="f-n" id="f-n" hidden></b></button>
+            <span class="cols-slot"></span></div>
           <div class="rep-search noprint"><span class="rs-ic">${icon("search", 20)}</span>
             <input class="search" id="q" type="search" aria-label="بحث في المواد بالاسم أو الباركود أو الرقم" placeholder="ابحث باسم المادة أو الباركود أو الرقم…" autocomplete="off"></div>
           ${canPick() ? `<div class="cls-bar noprint" hidden role="region" aria-label="تصنيف المواد المحددة">
@@ -477,6 +498,7 @@ function render(el) {
     const now = state.suppliers.map((x) => x.id + x.name).join("|");
     if (now !== sig && document.contains(wrap)) { sig = now; renderTable(el); }
   });
+  bindDrawer(el);
   renderAll(el);
   q.focus();
 }

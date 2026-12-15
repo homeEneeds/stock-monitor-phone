@@ -1,0 +1,281 @@
+/* رَصيد — «دفتر» (the ledger look). Loaded last: replaces the kraft and formal looks with one look,
+   in day and night. A shop ledger: warm paper, ink, thin ruled lines, figures in straight columns.
+   The orange of the logo is kept for the few things that need action; everything else stays quiet. */
+
+/* ---------- 1. tokens: day ---------- */
+:root, html[data-theme] {
+  --paper: #f6f3ed;      /* the page */
+  --surface: #fffdf9;    /* sheets of the ledger: tables, panels */
+  --surface-2: #f1ece3;  /* every other row, table head */
+  --rule: #e2dacd;       /* ruled lines */
+  --rule-strong: #c9bdab;
+  --kraft: transparent;
+  --control-edge: #8d8070;   /* field and button edges: 3.6:1 on paper */
+  --frame: var(--rule-strong);
+  --ink: #1e1914;
+  --ink-2: #3b3229;
+  --ink-3: #ebe4d8;      /* hover on quiet surfaces */
+  --muted: #62564a;      /* 6.9:1 on paper */
+  --ink-bg: #2b241d;     /* the selected pill, the toast */
+  --on-ink: #fbf7f0;
+  --on-ink-muted: #d5c8b6;
+  --lime: #e2531a;       /* the logo's orange: marks, never body text */
+  --on-lime: #ffffff;
+  --cobalt: #a23d0c;     /* orange as text: links, the number that needs action (6.2:1) */
+  --accent-ink: #a23d0c;
+  --danger: #b42318; --danger-tint: #fbe9e6;
+  --out: #b42318;      --out-tint: #fbe9e6;
+  --soon: #9a4600;     --soon-tint: #fbeedd;
+  --low: #745600;      --low-tint: #f8f0d4;
+  --ok: #2d6a30;       --ok-tint: #e4f0e2;
+  --stagnant: #5a45a3; --stagnant-tint: #eeeaf8;
+  --negative: #9f1239; --negative-tint: #fbe7ee;
+  --new: #00695c;      --new-tint: #e0f1ee;
+
+  --r-window: 8px; --r-button: 6px; --r-input: 6px; --r-chip: 4px;
+  --box-shadow: none; --btn-shadow: none; --btn-primary-shadow: none; --carved: none; --edge: none;
+  --hit: 40px;
+  --font-text: "Dubai", "Segoe UI", Tahoma, sans-serif;
+  --font-head: "Dubai Medium", "Dubai", "Segoe UI", Tahoma, sans-serif;
+  --font-num: "Segoe UI", "Dubai", Tahoma, sans-serif;   /* figures with tabular-nums: they line up like a ledger */
+  --win-head-bg: var(--surface);
+  --table-head-bg: var(--surface-2);
+  --table-zebra: #f8f4ee;
+  --table-hover: #f0e6d8;
+  --table-pad-y: 9px;
+  --btn-primary-bg: var(--ink-bg);
+  --btn-primary-fg: var(--on-ink);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--lime);
+  --top-h: 56px;
+  color-scheme: light;
+}
+/* ---------- 1b. tokens: night ---------- */
+html[data-mode="dark"], html[data-theme][data-mode="dark"] {
+  color-scheme: dark;
+  --paper: #14110e; --surface: #1c1814; --surface-2: #26201a;
+  --rule: #332b23; --rule-strong: #4a4035; --control-edge: #8a7c6b;
+  --ink: #efe7dc; --ink-2: #d9cebf; --ink-3: #2c251e; --muted: #b5a794;
+  --ink-bg: #efe7dc; --on-ink: #17130f; --on-ink-muted: #4a4035;
+  --lime: #ff6b2c; --on-lime: #17130f; --cobalt: #ffa070; --accent-ink: #ffa070;
+  --danger: #ff8a7d; --danger-tint: #3a1714;
+  --out: #ff8a7d;      --out-tint: #3a1714;
+  --soon: #ffb366;     --soon-tint: #39240f;
+  --low: #e6c65a;      --low-tint: #322a0e;
+  --ok: #8fd18f;       --ok-tint: #16301a;
+  --stagnant: #b9a4ff; --stagnant-tint: #241c3d;
+  --negative: #ff8fb0; --negative-tint: #3a1322;
+  --new: #6fd6c3;      --new-tint: #0f2e29;
+  --table-zebra: #201b16; --table-hover: #30281f;
+  --focus-ring: 0 0 0 2px var(--paper), 0 0 0 4px var(--lime);
+}
+
+/* ---------- 2. flatten the old looks: thin rules, no stacked-box shadows, no dark window heads ---------- */
+.win, .itemlist, .tablewrap, .notice, .shelf, .toast, .alert-line, .fold > summary, .dd-menu, .look-pop {
+  border: 1px solid var(--rule) !important; box-shadow: none !important;
+}
+.win { border-radius: var(--r-window); }
+.win .tablewrap { border: 0 !important; }
+.win-head, html[data-theme] .win-head { background: var(--surface); color: var(--ink); border-bottom: 1px solid var(--rule); min-height: 46px; }
+.win-head h2, .win-head h3, .win-title { font-family: var(--font-head); font-size: var(--fs-15); color: var(--ink); }
+.win-head .win-count { background: var(--surface-2); color: var(--ink-2); border: 0; font-family: var(--font-num); }
+.win-head svg { color: var(--muted); }
+.win-head button.link, .win-head a { color: var(--cobalt); }
+.win-head .icon-btn, .win-head button.ghost { color: var(--ink-2); }
+.win-head .icon-btn:hover:not(:disabled), .win-head button.ghost:hover:not(:disabled) { background: var(--surface-2); }
+a.win:hover, .win.link:hover, .shelf:hover, .shelf:active { transform: none !important; background: var(--surface-2); }
+.win.ink { background: var(--surface); color: var(--ink); }
+.win.ink .win-head { background: var(--surface); color: var(--ink); }
+
+button, .btn { border: 1px solid var(--control-edge); box-shadow: none; font-weight: 600; transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease); }
+button:active:not(:disabled), .btn:active { transform: none; box-shadow: none; background: var(--surface-2); }
+button.primary, .btn.primary, .addbtn { background: var(--ink-bg); color: var(--on-ink); border-color: var(--ink-bg); box-shadow: none; }
+button.primary:hover:not(:disabled), .addbtn:hover:not(:disabled) { background: var(--ink-2); border-color: var(--ink-2); filter: none; }
+html[data-mode="dark"] button.primary:hover:not(:disabled), html[data-mode="dark"] .addbtn:hover:not(:disabled) { background: var(--muted); border-color: var(--muted); }
+button.primary svg, .addbtn svg, .addbtn svg.ic-lime, button.primary svg.ic-lime { color: inherit; }
+button.danger { box-shadow: none; }
+.addbtn.in, .addbtn.in:hover:not(:disabled) { box-shadow: none; }
+:where(input, select, textarea), .bigsearch input, .dd > summary { border-width: 1px !important; box-shadow: none !important; }
+.bigsearch input:focus, .dd > summary:focus-visible { box-shadow: var(--focus-ring) !important; }
+.pill { border: 1px solid var(--rule-strong); }
+.pill.on { background: var(--ink-bg); color: var(--on-ink); border-color: var(--ink-bg); }
+.seg { border: 1px solid var(--rule); background: var(--surface-2); padding: 3px; gap: 2px; }
+.seg .pill, .seg button { min-height: 34px; border: 0; }
+.chip[class*="c-"]::before { border-radius: 50%; width: 8px; height: 8px; border: 0; background: currentColor; }
+.badge { background: var(--accent-ink); color: #fff; border-radius: 999px; }
+html[data-mode="dark"] .badge { background: var(--lime); color: var(--on-lime); }
+.toast { background: var(--ink-bg); color: var(--on-ink); border-radius: var(--r-button); }
+.toast button { color: var(--on-ink); text-decoration: underline; }
+.shelf.all { background: var(--surface); color: var(--ink); border-color: var(--rule-strong) !important; }
+.shelf.all .shelf-name, .shelf.all .n { color: var(--ink); }
+:focus-visible { box-shadow: var(--focus-ring); }
+
+/* ---------- 3. the top bar: brand, four destinations, the Speedo link and the refresh ---------- */
+body { padding-inline-start: 0; padding-top: var(--top-h); }
+.topbar {
+  position: fixed; inset: 0 0 auto 0; z-index: 30; height: var(--top-h);
+  display: flex; align-items: center; gap: var(--s-6); padding: 0 var(--s-6);
+  background: var(--surface); border-bottom: 1px solid var(--rule);
+}
+.topbar .brand { display: flex; align-items: center; gap: var(--s-2); padding: 0; color: var(--ink); text-decoration: none; flex: none; }
+.topbar .brand-name { font-size: var(--fs-18); font-weight: 700; color: var(--ink); font-family: var(--font-head); }
+.topbar .tabs { display: flex; flex-direction: row; align-items: stretch; gap: var(--s-1); flex: 1; margin: 0; height: 100%; }
+.topbar .tabs a {
+  position: relative; display: flex; align-items: center; gap: var(--s-2); min-height: 0; height: 100%;
+  padding: 0 var(--s-3); border-radius: 0; color: var(--muted); font-weight: 600; font-size: var(--fs-15); text-decoration: none; background: none;
+}
+.topbar .tabs a:hover { color: var(--ink); background: none; }
+.topbar .tabs a.active { color: var(--ink); background: none; }
+.topbar .tabs a.active::after { content: ""; position: absolute; inset-inline: var(--s-2); bottom: -1px; height: 3px; background: var(--lime); border-radius: 3px 3px 0 0; }
+.topbar .tabs a .badge { margin: 0; }
+.topbar .tabs a.active .badge { background: var(--accent-ink); color: #fff; }
+.topbar .tabs a:focus-visible { box-shadow: inset var(--focus-ring); }
+.topbar .rail-foot { display: flex; flex-direction: row; align-items: center; gap: var(--s-2); border: 0; padding: 0; flex: none; }
+.topbar .live { color: var(--muted); font-size: var(--fs-13); padding: 0 var(--s-2); }
+.topbar .dot { background: var(--rule-strong); }
+.topbar .dot.ok { background: var(--ok); box-shadow: none; }
+.topbar .dot.down { background: var(--out); }
+.topbar .refresh, .topbar button { --btn-bg: var(--surface); --btn-fg: var(--ink); width: auto; min-height: 36px; padding: 0 var(--s-3);
+  background: var(--surface); color: var(--ink); border: 1px solid var(--rule-strong); font-size: var(--fs-13); }
+.topbar .refresh:hover:not(:disabled), .topbar button:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); box-shadow: none; border-color: var(--control-edge); }
+.topbar .look-btn { width: 36px; padding: 0; margin: 0; justify-content: center; }
+.topbar .look-btn span { display: none; }
+.topbar #who { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-13); color: var(--muted); }
+.topbar #who .who-name { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); }
+.look-pop { inset-inline-start: auto; inset-inline-end: var(--s-6); top: calc(var(--top-h) + 8px); bottom: auto; }
+main { max-width: 1480px; padding: var(--s-5) var(--s-6) var(--s-12); }
+.banner { position: sticky; top: var(--top-h); z-index: 20; }
+
+@media (max-width: 1100px) {
+  .topbar { gap: var(--s-3); padding: 0 var(--s-4); }
+  .topbar .live > span:last-child { display: none; }
+  .topbar .refresh .lbl { display: none; }
+}
+@media (max-width: 899.98px) {
+  body { padding-top: var(--top-h); padding-bottom: calc(60px + env(safe-area-inset-bottom, 0px)); }
+  .topbar .tabs { display: none; }
+  .topbar .rail-foot { margin-inline-start: auto; }
+  .topbar .refresh { width: 36px; padding: 0; }
+  main { padding: var(--s-4) var(--s-3) var(--s-8); }
+  .bottombar { background: var(--surface); border-top: 1px solid var(--rule); padding-top: 0; }
+  .bottombar a { color: var(--muted); border-radius: 0; min-height: 56px; }
+  .bottombar a:hover { background: none; color: var(--ink); }
+  .bottombar a.active { background: none; color: var(--ink); box-shadow: inset 0 3px 0 var(--lime); }
+  .bottombar a .badge, .bottombar a.active .badge { background: var(--accent-ink); color: #fff; }
+  .look-pop { inset-inline: 12px; top: auto; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
+}
+@media print { .topbar, .bottombar { display: none !important; } body { padding: 0 !important; } }
+
+/* ---------- 4. page head: one line — the title, then the report's own actions ---------- */
+.page-head { align-items: center; margin: 0 0 var(--s-4); gap: var(--s-2) var(--s-4); }
+.ph-title { font-size: var(--fs-22); }
+.ph-sub { display: none; }                         /* the explanation lives on the reports page, not above every table */
+.page-head .ph-actions button { min-height: 36px; padding: 0 var(--s-3); }
+.printtitle:empty { display: none; }
+
+/* ---------- 5. tables: full width, ruled, every other line tinted, figures in a straight column ---------- */
+.tablewrap { background: var(--surface); border-radius: var(--r-window); }
+table { font-size: var(--fs-15); }
+th, td { border-bottom: 1px solid var(--rule); }
+th { background: var(--table-head-bg); color: var(--ink-2); font-family: var(--font-text); font-size: var(--fs-13); font-weight: 700;
+  border-bottom: 1px solid var(--rule-strong); padding-block: 8px; }
+th .th-sort { font: inherit; color: inherit; }
+tbody tr:nth-child(even) td { background: var(--table-zebra); }
+tbody tr:hover td { background: var(--table-hover); }
+td.num, th.num, .fnum, .n, .kpi-n, .win-count, .badge { font-family: var(--font-num); font-variant-numeric: tabular-nums lining-nums; }
+td.num { font-weight: 600; text-align: right; }
+td + td { border-inline-start: 1px solid var(--rule); }       /* ledger columns */
+th + th { border-inline-start: 1px solid var(--rule); }
+td.name { font-weight: 600; }
+td.rank, th.rank { color: var(--muted); width: 1%; }
+tr.updated td { animation: upd 2.5s var(--ease); }
+@keyframes upd { from { background: var(--soon-tint); } }
+.win.rep .tablewrap { max-height: calc(100vh - var(--top-h) - 190px); }
+
+/* ---------- 6. summary numbers: one ruled strip, not a row of boxes ---------- */
+.kpis { gap: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-window); overflow: hidden; margin-bottom: var(--s-4); }
+.kpis > .kpi, .kpis > .win.kpi { border: 0 !important; border-radius: 0; background: transparent; box-shadow: none !important; }
+.kpis > .kpi + .kpi { border-inline-start: 1px solid var(--rule) !important; }
+.kpi { padding: var(--s-3) var(--s-4); }
+.kpi-l { color: var(--muted); font-weight: 600; font-size: var(--fs-13); }
+.kpi-n { font-size: var(--fs-28); }
+.kpis-hero .kpi-n { font-size: clamp(24px, 2.2vw, 34px); }
+.kpi.c-soon .kpi-n, .kpi.c-out .kpi-n { color: var(--accent-ink); }   /* the bright spot: what needs an order */
+.kpi.c-soon, .kpi.c-out { background: transparent !important; }
+a.kpi.dec-k:hover { background: var(--surface-2) !important; }
+.alert-line { background: var(--surface); border-radius: var(--r-window); font-weight: 600; }
+.alert-line.a-warn, .alert-line.a-bad { background: var(--soon-tint); border-color: var(--soon) !important; }
+.alert-line.a-bad { background: var(--out-tint); border-color: var(--out) !important; }
+
+/* the dashboard decisions: a ledger list, one colour only for the number */
+.decisions { gap: 0 !important; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-window); overflow: hidden; }
+.decisions .dec { background: transparent !important; border: 0 !important; border-radius: 0 !important; }
+.decisions .dec + .dec { border-inline-start: 1px solid var(--rule) !important; }
+.decisions .dec-ic { display: none; }
+.decisions .dec-n { color: var(--ink); }
+.decisions .dec.c-soon .dec-n { color: var(--accent-ink); }
+
+/* ---------- 7. the reports page: a contents page ---------- */
+.rp-index { display: grid; gap: var(--s-6); max-width: 980px; }
+.rp-gt { font-size: var(--fs-13); font-weight: 700; color: var(--muted); margin: 0 0 var(--s-2); padding-bottom: var(--s-2); border-bottom: 1px solid var(--rule-strong); }
+.rp-list { list-style: none; margin: 0; padding: 0; }
+.rp-list li + li .rp-row { border-top: 1px solid var(--rule); }
+.rp-row { display: grid; grid-template-columns: 200px minmax(0, 1fr) auto 20px; align-items: center; gap: var(--s-4);
+  padding: var(--s-4) var(--s-3); color: var(--ink); text-decoration: none; border-radius: var(--r-button); }
+.rp-row:hover { background: var(--surface); }
+.rp-row:hover .rp-go { color: var(--lime); }
+.rp-name { font-family: var(--font-head); font-size: var(--fs-18); font-weight: 700; display: inline-flex; align-items: center; gap: var(--s-2); }
+.rp-lock { display: inline-flex; color: var(--muted); }
+.rp-what { color: var(--muted); font-size: var(--fs-15); }
+.rp-n { color: var(--muted); font-size: var(--fs-13); white-space: nowrap; }
+.rp-n b { font-size: var(--fs-18); color: var(--accent-ink); }
+.rp-go { color: var(--rule-strong); display: flex; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 720px) {
+  .rp-row { grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--s-3); padding: var(--s-3) var(--s-2); }
+  .rp-what { grid-column: 1; grid-row: 2; font-size: var(--fs-13); }
+  .rp-n { grid-column: 2; grid-row: 1 / 3; }
+  .rp-go { display: none; }
+}
+
+/* ---------- 8. «كل المواد»: the table takes the page; «الفلاتر» opens over it from the start side ---------- */
+.items-layout { display: block; }
+.items-layout .filters { position: fixed; z-index: 41; top: 0; bottom: 0; inset-inline-start: 0; width: min(360px, 92vw); max-height: none;
+  border-radius: 0 !important; border-block: 0 !important; overflow: auto; background: var(--surface); }
+.items-layout .filters .win-head { position: sticky; top: 0; z-index: 2; }
+.f-back { position: fixed; inset: 0; z-index: 40; background: rgba(20, 16, 12, .35); }
+.f-open { min-height: 34px; padding: 0 var(--s-3); gap: 6px; margin-inline-start: var(--s-2); }
+.f-open .f-n { min-width: 20px; height: 20px; line-height: 20px; border-radius: 999px; background: var(--accent-ink); color: #fff; font-size: var(--fs-12); text-align: center; padding: 0 5px; font-family: var(--font-num); }
+.f-open[aria-expanded="true"] { background: var(--surface-2); }
+.rep-search { padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--rule); }
+.rep-search input.search { margin: 0; min-height: 40px; font-size: var(--fs-15); }
+.rail-foot .look-btn, .topbar .look-btn { background: var(--surface); color: var(--ink); border: 1px solid var(--rule-strong); }
+.cols-dd > summary, html[data-theme] .cols-dd > summary { color: var(--ink); border-color: var(--rule-strong); background: var(--surface); min-height: 34px; }
+
+/* ---------- 9. report controls: the report's views as tabs, then one line of period and filters ---------- */
+.trade-tools.win, .dfilters.win { background: transparent; border: 0 !important; margin-bottom: var(--s-3); }
+.trade-tools .win-body, .dfilters .win-body { padding: 0; gap: var(--s-2); }
+.trade-modes.seg { display: flex; width: 100%; background: transparent; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; padding: 0; gap: var(--s-1); }
+.trade-modes.seg .pill { position: relative; min-height: 42px; background: transparent; color: var(--muted); border-radius: 0; padding: 0 var(--s-3); }
+.trade-modes.seg .pill:hover { color: var(--ink); background: transparent; }
+.trade-modes.seg .pill.on { background: transparent; color: var(--ink); }
+.trade-modes.seg .pill.on::after { content: ""; position: absolute; inset-inline: var(--s-2); bottom: -1px; height: 3px; background: var(--lime); border-radius: 3px 3px 0 0; }
+.trade-tools .win-body { flex-direction: row; flex-wrap: wrap; align-items: center; }
+.trade-tools .trade-modes { flex: 1 1 100%; margin-bottom: var(--s-1); }
+.trade-row { gap: var(--s-2); }
+.trade-row .pills { gap: 0; border: 1px solid var(--rule-strong); border-radius: var(--r-button); overflow: hidden; background: var(--surface); }
+.trade-row .pills .pill { border: 0; border-radius: 0; min-height: 34px; padding: 0 var(--s-3); }
+.trade-row .pills .pill + .pill { border-inline-start: 1px solid var(--rule); }
+.trade-dates input, .trade-sel select, .dfilters select { min-height: 34px; font-size: var(--fs-13); }
+.trade-dates label, .trade-sel { color: var(--muted); }
+.dfilters .rep-search input.search { min-height: 36px; }
+.trade-more .fold > summary, .fold > summary { min-height: 42px; font-size: var(--fs-13); }
+
+/* ---------- 10. المخازن: the all-stores line is a ledger line too, marked by the orange rule on its edge ---------- */
+.shelf.all .shelf-count .n { color: var(--accent-ink); }
+.shelf.all .shelf-name svg, .shelf.all .shelf-go { color: var(--accent-ink); }
+.shelf.all .shelf-count .u, .shelf.all .shelf-qty { color: var(--muted); }
+.shelf.all .shelf-qty b, .shelf.all .chip { color: var(--ink); }
+.shelf.all .minibar { background: var(--rule); }
+.shelf.stag { border-style: solid !important; background: var(--surface); }
+.shelf-name svg { color: var(--muted); }
+html[data-mode="dark"] .badge, html[data-mode="dark"] .topbar .tabs a.active .badge, html[data-mode="dark"] .bottombar a .badge, html[data-mode="dark"] .f-open .f-n { background: var(--lime); color: var(--on-lime); }

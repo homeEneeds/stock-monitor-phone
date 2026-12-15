@@ -14,9 +14,12 @@ import costs from "./costs.js";
 import trade from "./trade.js";
 import pricelist from "./pricelist.js";
 import users from "./users.js";
+import reports from "./reports.js";
 import { icon, logo } from "./icons.js";
 
-const SCREENS = { home, store, overview, shortage, items, soon, item, moves, settings, check, costs, trade, pricelist, users };
+const SCREENS = { home, store, overview, shortage, items, soon, item, moves, settings, check, costs, trade, pricelist, users, reports };
+// every report lives under «التقارير» in the top bar
+const REPORT_TAB = new Set(["reports", "overview", "items", "soon", "pricelist", "moves", "costs", "trade", "check", "users"]);
 const view = document.getElementById("view");
 // classifications load (or change) after a screen is drawn: let it redraw what shows them
 onClasses(() => { if (!state.data || !current) return; if (current.onClasses) current.onClasses(view, parseHash()); else current.onData?.(view, parseHash()); });
@@ -74,7 +77,7 @@ function renderRoute() {
   if (!routeAllowed(parseHash().route)) { location.hash = "#/" + firstRoute(); return; }
   const { route } = parseHash();
   const screen = SCREENS[route] || home;
-  const tab = route === "item" || route === "store" ? "home" : route;
+  const tab = route === "item" || route === "store" ? "home" : REPORT_TAB.has(route) ? "reports" : route;
   document.querySelectorAll("a[data-route]").forEach((a) => {
     const on = a.dataset.route === tab;
     a.classList.toggle("active", on);
@@ -264,14 +267,14 @@ function applyAccount() {
 
 // ---------- «المظهر»: theme, light / dark and text size, saved on this device ----------
 const LOOK_KEY = "sm_look";
-const getLook = () => { try { return { theme: "kraft", mode: "light", fs: "m", ...JSON.parse(localStorage.getItem(LOOK_KEY) || "{}") }; } catch { return { theme: "kraft", mode: "light", fs: "m" }; } };
+const getLook = () => { try { return { mode: "light", fs: "m", ...JSON.parse(localStorage.getItem(LOOK_KEY) || "{}"), theme: "ledger" }; } catch { return { theme: "ledger", mode: "light", fs: "m" }; } };
 const darkMq = window.matchMedia("(prefers-color-scheme: dark)");
 function applyLook(l = getLook()) {
   const d = document.documentElement;
   d.dataset.theme = l.theme; d.dataset.fs = l.fs;
   d.dataset.mode = l.mode === "dark" || (l.mode === "auto" && darkMq.matches) ? "dark" : "light";
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.content = getComputedStyle(d).getPropertyValue("--ink-bg").trim() || "#2a2119";
+  if (meta) meta.content = getComputedStyle(d).getPropertyValue("--navy").trim() || "#1b2a4a";
 }
 darkMq.addEventListener("change", () => applyLook());
 function openLook() {
@@ -282,7 +285,6 @@ function openLook() {
   const pop = document.createElement("div");
   pop.id = "look-pop"; pop.className = "look-pop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "المظهر");
   pop.innerHTML = `<h2><span>المظهر</span><button type="button" class="icon-btn" id="look-x" aria-label="إغلاق">${icon("x", 16)}</button></h2>
-    <div class="look-row"><span>الشكل</span>${seg("theme", [["kraft", "كرتون"], ["formal", "رسمي"]])}</div>
     <div class="look-row"><span>الإضاءة</span>${seg("mode", [["light", "نهاري"], ["dark", "ليلي"], ["auto", "تلقائي"]])}</div>
     <div class="look-row"><span>حجم الخط</span>${seg("fs", [["m", '<span class="fs-a" style="font-size:13px">أ</span>'], ["l", '<span class="fs-a" style="font-size:16px">أ</span>'], ["xl", '<span class="fs-a" style="font-size:19px">أ</span>']])}</div>
     <p class="sub" style="margin:0">يُحفظ على هذا الجهاز فقط.</p>`;
@@ -301,8 +303,8 @@ function openLook() {
 {
   applyLook();
   const b = document.createElement("button");
-  b.type = "button"; b.id = "look-btn"; b.className = "look-btn"; b.title = "الشكل، والوضع الليلي، وحجم الخط";
-  b.innerHTML = `${icon("sun", 16)}<span>المظهر</span>`;
+  b.type = "button"; b.id = "look-btn"; b.className = "look-btn"; b.title = "الوضع الليلي وحجم الخط";
+  b.innerHTML = `${icon("sun", 18)}<span>المظهر</span>`; b.setAttribute("aria-label", "المظهر");
   b.onclick = () => (document.getElementById("look-pop") ? document.getElementById("look-pop").remove() : openLook());
   document.querySelector(".rail-foot")?.prepend(b);
 }

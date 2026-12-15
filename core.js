@@ -39,6 +39,7 @@ export function routeAllowed(route) {
   const me = state.me;
   if (!me || me.admin) return true;
   if (route === "settings") return false;
+  if (route === "reports") return ["overview", "items", "pricelist", "costs", "moves", "trade", "check", "users"].some(routeAllowed);
   return (me.reports || []).some((rep) => (REPORT_ROUTES[rep] || []).includes(route));
 }
 export const REPORTS = { costs: "كلف", trade: "البيع والشراء", overview: "لوحة القيادة", items: "كل المواد", moves: "الحركات", check: "فحص البيانات" };

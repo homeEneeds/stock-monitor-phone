@@ -8,7 +8,10 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="simple.css">
   <link rel="stylesheet" href="themes.css">
-  <meta name="theme-color" content="#2a2119">
+  <link rel="stylesheet" href="ledger.css">
+  <link rel="stylesheet" href="rasid.css">
+  <link rel="preload" href="fonts/readex-arabic.woff2" as="font" type="font/woff2" crossorigin>
+  <meta name="theme-color" content="#1b2a4a">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icon-180.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -17,29 +20,19 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <script>/* the look saved on this device, set before the page draws (no flash) */
     try { const l = JSON.parse(localStorage.getItem("sm_look") || "{}"), d = document.documentElement;
-      d.dataset.theme = l.theme || "kraft"; d.dataset.fs = l.fs || "m";
+      d.dataset.theme = "ledger"; d.dataset.fs = l.fs || "m";
       d.dataset.mode = l.mode === "dark" || (l.mode === "auto" && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light"; } catch {}</script>
 </head>
 <body>
-  <aside class="rail">
-    <a class="brand" href="#/home" aria-label="رَصيد — الصفحة الرئيسية">
-      <svg class="mark" width="36" height="36" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect class="mk-bg" width="32" height="32" rx="7"/><rect class="mk-fg" x="6.5" y="17.5" width="8.5" height="8" rx="1"/><rect class="mk-fg" x="17" y="17.5" width="8.5" height="8" rx="1"/><rect class="mk-fill" x="11.75" y="6.5" width="8.5" height="8" rx="1"/><path class="mk-check" d="M13.8 10.6l1.6 1.6 3-3.2"/></svg>
-      <span class="brand-text"><span class="brand-name">رَصيد</span><span class="brand-sub">مخزونك لحظة بلحظة</span></span>
+  <header class="topbar">
+    <a class="brand" href="#/home" aria-label="رَصيد — المخازن">
+      <svg class="mark" width="30" height="30" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect class="mk-bg" width="32" height="32" rx="7"/><rect class="mk-fg" x="6.5" y="17.5" width="8.5" height="8" rx="1"/><rect class="mk-fg" x="17" y="17.5" width="8.5" height="8" rx="1"/><rect class="mk-fill" x="11.75" y="6.5" width="8.5" height="8" rx="1"/><path class="mk-check" d="M13.8 10.6l1.6 1.6 3-3.2"/></svg>
+      <span class="brand-name">رَصيد</span>
     </a>
     <nav class="tabs" id="tabs" aria-label="التنقل الرئيسي">
-      <div class="tab-group" aria-hidden="true">كل يوم</div>
       <a href="#/home" data-route="home"><span class="ic-slot" data-icon="store"></span><span class="ic-lbl">المخازن</span></a>
       <a href="#/shortage" data-route="shortage"><span class="ic-slot" data-icon="list"></span><span class="ic-lbl">النواقص</span><span class="badge" id="short-count">0</span></a>
-      <div class="tab-sep" aria-hidden="true"></div><div class="tab-group" aria-hidden="true">تقارير</div>
-      <a href="#/overview" data-route="overview"><span class="ic-slot" data-icon="chart"></span><span class="ic-lbl">لوحة القيادة</span></a>
-      <a href="#/items" data-route="items"><span class="ic-slot" data-icon="table"></span><span class="ic-lbl">كل المواد</span></a>
-      <a href="#/pricelist" data-route="pricelist"><span class="ic-slot" data-icon="tag"></span><span class="ic-lbl">المواد والأسعار</span></a>
-      <a href="#/moves" data-route="moves"><span class="ic-slot" data-icon="moves"></span><span class="ic-lbl">الحركات</span></a>
-      <a href="#/costs" data-route="costs"><span class="ic-slot" data-icon="coins"></span><span class="ic-lbl">كلف</span></a>
-      <a href="#/trade" data-route="trade"><span class="ic-slot" data-icon="trade"></span><span class="ic-lbl">البيع والشراء</span></a>
-      <div class="tab-sep" aria-hidden="true"></div><div class="tab-group" aria-hidden="true">أدوات</div>
-      <a href="#/check" data-route="check"><span class="ic-slot" data-icon="check-circle"></span><span class="ic-lbl">فحص البيانات</span></a>
-      <a href="#/users" data-route="users"><span class="ic-slot" data-icon="user"></span><span class="ic-lbl">المستخدمون</span></a>
+      <a href="#/reports" data-route="reports"><span class="ic-slot" data-icon="chart"></span><span class="ic-lbl">التقارير</span></a>
       <a href="#/settings" data-route="settings"><span class="ic-slot" data-icon="settings"></span><span class="ic-lbl">الإعدادات</span></a>
     </nav>
     <div class="rail-foot">
@@ -49,27 +42,13 @@
       </div>
       <button class="refresh" id="refresh" title="جلب آخر البيانات من سبيدو الآن (Alt+R)" aria-label="تحديث"><span class="ic-slot" data-icon="refresh" data-size="18"></span><span class="lbl">تحديث</span></button>
     </div>
-  </aside>
+  </header>
   <nav class="bottombar" id="bottombar" aria-label="التنقل السريع">
-    <a href="#/home" data-route="home"><span class="ic-slot" data-icon="store" data-size="22"></span><span>المخازن</span></a>
-    <a href="#/shortage" data-route="shortage"><span class="ic-slot" data-icon="list" data-size="22"></span><span>النواقص</span><span class="badge" id="short-count-m">0</span></a>
-    <a href="#/overview" data-route="overview"><span class="ic-slot" data-icon="chart" data-size="22"></span><span>لوحة القيادة</span></a>
-    <button type="button" class="more-btn" id="more-btn" aria-expanded="false" aria-controls="more-sheet"><span class="ic-slot" data-icon="more" data-size="22"></span><span>المزيد</span></button>
+      <a href="#/home" data-route="home"><span class="ic-slot" data-icon="store" data-size="22"></span><span class="ic-lbl">المخازن</span></a>
+      <a href="#/shortage" data-route="shortage"><span class="ic-slot" data-icon="list" data-size="22"></span><span class="ic-lbl">النواقص</span><span class="badge" id="short-count-m">0</span></a>
+      <a href="#/reports" data-route="reports"><span class="ic-slot" data-icon="chart" data-size="22"></span><span class="ic-lbl">التقارير</span></a>
+      <a href="#/settings" data-route="settings"><span class="ic-slot" data-icon="settings" data-size="22"></span><span class="ic-lbl">الإعدادات</span></a>
   </nav>
-  <div class="sheet-back" id="sheet-back" hidden></div>
-  <div class="sheet" id="more-sheet" role="dialog" aria-label="المزيد" hidden>
-    <h2>المزيد</h2>
-    <div class="tab-group" aria-hidden="true">تقارير</div>
-    <a href="#/items" data-route="items"><span class="ic-slot" data-icon="table"></span><span class="ic-lbl">كل المواد</span></a>
-    <a href="#/pricelist" data-route="pricelist"><span class="ic-slot" data-icon="tag"></span><span class="ic-lbl">المواد والأسعار</span></a>
-    <a href="#/moves" data-route="moves"><span class="ic-slot" data-icon="moves"></span><span class="ic-lbl">الحركات</span></a>
-    <a href="#/costs" data-route="costs"><span class="ic-slot" data-icon="coins"></span><span class="ic-lbl">كلف</span></a>
-    <a href="#/trade" data-route="trade"><span class="ic-slot" data-icon="trade"></span><span class="ic-lbl">البيع والشراء</span></a>
-    <div class="tab-group" aria-hidden="true">أدوات</div>
-    <a href="#/check" data-route="check"><span class="ic-slot" data-icon="check-circle"></span><span class="ic-lbl">فحص البيانات</span></a>
-    <a href="#/users" data-route="users"><span class="ic-slot" data-icon="user"></span><span class="ic-lbl">المستخدمون</span></a>
-    <a href="#/settings" data-route="settings"><span class="ic-slot" data-icon="settings"></span><span class="ic-lbl">الإعدادات</span></a>
-  </div>
   <div class="banner" id="banner" hidden></div>
   <main id="view"></main>
   <div class="toast" id="toast" hidden></div>
