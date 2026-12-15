@@ -1,5 +1,5 @@
 // Router, live polling and data loading.
-import { state, getJSON, parseHash, loadShortage, loadSuppliers, loadClasses, onClasses, toast, esc, REPORTS, loadReportLock, needsReportPass, unlockReports, lockReports, routeAllowed } from "./core.js";
+import { state, getJSON, parseHash, loadShortage, loadSuppliers, loadClasses, onClasses, toast, esc, REPORTS, loadReportLock, needsReportPass, unlockReports, lockReports, routeAllowed, lockKey } from "./core.js";
 import home from "./landing.js";
 import store from "./store.js";
 import overview from "./overview.js";
@@ -89,8 +89,10 @@ function renderRoute() {
     if (inSheet) moreBtn.setAttribute("data-current", "true"); else moreBtn.removeAttribute("data-current");
   }
   closeSheet();
-  const wasLocked = openRoute && state.reportLock.locked.includes(openRoute);
-  if (wasLocked && route !== openRoute) lockReports();
+  // a locked report locks again once you leave it, unless it is still open in a tab
+  const isLocked = (r) => state.reportLock.locked.includes(lockKey(r));
+  if (openRoute && isLocked(openRoute) && route !== openRoute && !tabs.some((t) => isLocked(t.route))) lockReports();
+  noteTab();
   if (openRoute === "settings" && route !== "settings") sessionStorage.removeItem("pin");   // settings ask for the code again
   openRoute = route;
   if (needsReportPass(route)) { current = null; return reportLockScreen(route); }
@@ -101,7 +103,68 @@ function renderRoute() {
     return;
   }
   screen.render(view, parseHash());
+  if (pendingScroll !== null) { const y = pendingScroll; pendingScroll = null; requestAnimationFrame(() => window.scrollTo(0, y)); setTimeout(() => { if (window.scrollY < y) window.scrollTo(0, y); }, 900); }   // again once the report's data has filled the page
 }
+
+// ---------- open reports (تبويبات): several reports stay open at once, each with its own filters and scroll ----------
+// Opening a report adds a tab; a tab keeps the report's address (its filters live in it) and where you had scrolled.
+// «نافذة جديدة» opens the report in a window of its own, signed in, to see two reports side by side.
+const TAB_KEY = "sm_tabs";
+const TAB_INFO = { overview: ["لوحة القيادة", "chart"], items: ["كل المواد", "table"], pricelist: ["المواد والأسعار", "tag"],
+  moves: ["الحركات", "moves"], sales: ["المبيعات", "trade"], buys: ["المشتريات", "truck"], costs: ["كلف", "coins"],
+  check: ["فحص البيانات", "check-circle"], users: ["المستخدمون", "user"] };
+let tabs = [];
+try { tabs = JSON.parse(sessionStorage.getItem(TAB_KEY) || "[]").filter((t) => TAB_INFO[t.route]); } catch { tabs = []; }
+let activeTab = null;   // route of the tab on screen
+const tabsEl = document.getElementById("rtabs");
+const saveTabs = () => sessionStorage.setItem(TAB_KEY, JSON.stringify(tabs));
+function noteTab() {
+  const { route } = parseHash();
+  const prev = tabs.find((t) => t.route === activeTab);
+  if (prev && prev.route !== route) prev.scroll = window.scrollY;
+  if (TAB_INFO[route] && routeAllowed(route)) {
+    let t = tabs.find((x) => x.route === route);
+    if (!t) { t = { route, hash: location.hash, scroll: 0 }; tabs.push(t); if (tabs.length > 8) tabs.shift(); }
+    t.hash = location.hash;
+    activeTab = route;
+  } else activeTab = null;
+  saveTabs(); drawTabs();
+}
+function drawTabs() {
+  if (!tabsEl) return;
+  tabsEl.hidden = !tabs.length;
+  tabsEl.innerHTML = tabs.map((t) => {
+    const [name, ic] = TAB_INFO[t.route]; const on = t.route === activeTab;
+    return `<div class="rtab${on ? " on" : ""}"><a href="${esc(t.hash)}" data-tab="${t.route}" ${on ? 'aria-current="page"' : ""}>${icon(ic, 16)}<span>${name}</span></a>`
+      + `<button type="button" class="rtab-x" data-close="${t.route}" aria-label="إغلاق ${name}" title="إغلاق">${icon("x", 14)}</button></div>`;
+  }).join("")
+    + (activeTab ? `<button type="button" class="rtab-win" id="rtab-win" title="افتح هذا التقرير في نافذة ثانية لترى تقريرين جنباً إلى جنب">${icon("window", 16)}<span>نافذة جديدة</span></button>` : "");
+  tabsEl.querySelectorAll("[data-tab]").forEach((a) => a.onclick = (e) => {
+    e.preventDefault();
+    const t = tabs.find((x) => x.route === a.dataset.tab);
+    if (!t || t.route === activeTab) return;
+    pendingScroll = t.scroll || 0;
+    location.hash = t.hash;
+  });
+  tabsEl.querySelectorAll("[data-close]").forEach((b) => b.onclick = () => {
+    const i = tabs.findIndex((x) => x.route === b.dataset.close);
+    if (i < 0) return;
+    const wasOn = tabs[i].route === activeTab;
+    tabs.splice(i, 1); saveTabs();
+    if (wasOn) { const next = tabs[i] || tabs[i - 1]; pendingScroll = next?.scroll || 0; location.hash = next ? next.hash : "#/reports"; }
+    else { drawTabs(); tabsEl.querySelector(".rtab.on a")?.focus(); }
+    if (!tabs.some((t) => state.reportLock.locked.includes(lockKey(t.route))) && !(activeTab && state.reportLock.locked.includes(lockKey(activeTab)))) lockReports();
+  });
+  tabsEl.querySelector("#rtab-win")?.addEventListener("click", () => {
+    // the new window starts with a copy of this window's session (so it stays signed in) holding only this report's tab
+    const all = sessionStorage.getItem(TAB_KEY);
+    sessionStorage.setItem(TAB_KEY, JSON.stringify(tabs.filter((t) => t.route === activeTab)));
+    const w = window.open(location.href, "_blank", "popup,width=1280,height=860");
+    sessionStorage.setItem(TAB_KEY, all);
+    if (!w) toast("المتصفح منع فتح نافذة جديدة — اسمح بالنوافذ المنبثقة لهذا البرنامج");
+  });
+}
+let pendingScroll = null;   // where to put the page after a tab switch redraws it
 
 // A report chosen in settings as locked opens only with the report password.
 function reportLockScreen(route) {
@@ -165,7 +228,7 @@ setInterval(() => {
 window.addEventListener("hashchange", () => {
   const { route } = parseHash();
   // Same screen with new filter params is handled by the screen itself (no full re-render).
-  if (current && SCREENS[route] === current && current.onParams) current.onParams(view, parseHash());
+  if (current && SCREENS[route] === current && current.onParams) { noteTab(); current.onParams(view, parseHash()); }
   else renderRoute();
 });
 

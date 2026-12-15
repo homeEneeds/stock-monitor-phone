@@ -202,3 +202,25 @@ html[data-mode="dark"] .trade-modes.seg .pill.on { background: transparent; colo
 @media (max-width: 720px) { .sb-menu { width: min(300px, calc(100vw - 32px)); } }
 .trade-tools.win { position: relative; z-index: 26; overflow: visible; }
 .trade-tools .win-body { overflow: visible; }
+
+/* open reports as tabs, under the top bar */
+.rtabs { position: sticky; top: var(--top-h); z-index: 20; display: flex; align-items: stretch; gap: 2px; overflow-x: auto;
+  padding: 6px var(--s-6) 0; background: var(--paper, var(--bg)); border-bottom: 1px solid var(--rule-strong); scrollbar-width: thin; }
+.rtabs[hidden] { display: none; }
+.rtab { display: flex; align-items: center; flex: none; border: 1px solid var(--rule-strong); border-bottom: 0;
+  border-radius: 10px 10px 0 0; background: var(--surface-2); margin-bottom: -1px; }
+.rtab a { display: flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 var(--s-3); padding-inline-end: 4px;
+  color: var(--muted); text-decoration: none; font-weight: 600; font-size: var(--fs-13); white-space: nowrap; }
+.rtab a:hover { color: var(--ink); }
+.rtab.on { background: var(--surface); border-color: var(--rule-strong); box-shadow: inset 0 3px 0 var(--orange); }
+.rtab.on a { color: var(--navy); }
+html[data-mode="dark"] .rtab.on a { color: var(--ink); }
+.rtab-x { display: grid; place-items: center; width: 28px; height: 28px; margin-inline-end: 4px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--muted); cursor: pointer; }
+.rtab-x:hover { background: var(--rule); color: var(--ink); }
+.rtab-win { display: flex; align-items: center; gap: 6px; flex: none; margin-inline-start: auto; align-self: center; min-height: 32px;
+  padding: 0 var(--s-3); margin-bottom: 4px; border: 1px solid var(--rule-strong); border-radius: var(--r-button);
+  background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-13); font-weight: 600; cursor: pointer; }
+.rtab-win:hover { border-color: var(--navy); }
+@media (max-width: 720px) { .rtabs { padding-inline: var(--s-3); } .rtab-win span { display: none; } }
+@media print { .rtabs { display: none !important; } }

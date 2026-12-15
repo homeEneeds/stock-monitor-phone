@@ -22,6 +22,7 @@ const P = {
   minus: '<path d="M5 12h14"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  window: '<rect x="3" y="5" width="14" height="14" rx="2.5"/><path d="M13 3h8v8M21 3l-9 9"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
   columns: '<rect x="3.5" y="4.5" width="17" height="15"/><path d="M9.5 4.5v15M14.5 4.5v15"/>',
   "chev-down": '<path d="m6 9 6 6 6-6"/>',
