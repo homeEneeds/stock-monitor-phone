@@ -11,15 +11,15 @@ import moves from "./moves.js";
 import settings from "./settings.js";
 import check from "./check.js";
 import costs from "./costs.js";
-import trade from "./trade.js";
+import { sales, buys } from "./trade_reports.js";
 import pricelist from "./pricelist.js";
 import users from "./users.js";
 import reports from "./reports.js";
 import { icon, logo } from "./icons.js";
 
-const SCREENS = { home, store, overview, shortage, items, soon, item, moves, settings, check, costs, trade, pricelist, users, reports };
+const SCREENS = { home, store, overview, shortage, items, soon, item, moves, settings, check, costs, sales, buys, pricelist, users, reports };
 // every report lives under «التقارير» in the top bar
-const REPORT_TAB = new Set(["reports", "overview", "items", "soon", "pricelist", "moves", "costs", "trade", "check", "users"]);
+const REPORT_TAB = new Set(["reports", "overview", "items", "soon", "pricelist", "moves", "costs", "sales", "buys", "check", "users"]);
 const view = document.getElementById("view");
 // classifications load (or change) after a screen is drawn: let it redraw what shows them
 onClasses(() => { if (!state.data || !current) return; if (current.onClasses) current.onClasses(view, parseHash()); else current.onData?.(view, parseHash()); });
@@ -106,7 +106,7 @@ function renderRoute() {
 // A report chosen in settings as locked opens only with the report password.
 function reportLockScreen(route) {
   view.innerHTML = `<div class="lock-wrap"><section class="win lockbox" aria-labelledby="rl-title">
-      <div class="win-head"><span class="lock-chip">${icon("lock", 16)}</span><h2 id="rl-title">تقرير «${esc(REPORTS[route])}» مقفل</h2></div>
+      <div class="win-head"><span class="lock-chip">${icon("lock", 16)}</span><h2 id="rl-title">تقرير «${esc({ sales: "المبيعات", buys: "المشتريات" }[route] || REPORTS[route])}» مقفل</h2></div>
       <div class="win-body">
         <span class="lock-big" aria-hidden="true">${icon("lock", 40)}</span>
         <form id="rlf">

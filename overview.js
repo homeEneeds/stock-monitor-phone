@@ -150,7 +150,7 @@ function panels(s) {
   const stag = rows.filter((r) => r.status === "stagnant" && qty(r) > 0).sort((a, b) => qty(b) - qty(a)).slice(0, 10);
   const win = (cls, ic, title, body, href, more) => `<section class="win dpanel ${cls}"><div class="win-head">${icon(ic, 16)}<h2>${title}</h2>
       ${href ? `<a class="win-act" href="${href}">${more} ${icon("chevron", 14)}</a>` : ""}</div><div class="win-body">${body}</div></section>`;
-  return (mainClasses().length ? win("wide", "layers", "التصنيفات — مبيع 30 يوماً (قيمة تقريبية)", classesPanel(s), "#/trade?mode=classes", "البيع والشراء") : "")
+  return (mainClasses().length ? win("wide", "layers", "التصنيفات — مبيع 30 يوماً (قيمة تقريبية)", classesPanel(s), "#/sales?view=classes", "المبيعات") : "")
     + win("", "chart", "حالة المواد", statusPanel(s), itemsLink(s, {}), "كل المواد")
     + win("", "store", "المخازن", storesPanel(s), "#/home", "المخازن")
     + win("", "layers", "المجموعات الأكثر مبيعاً (30 يوماً)", categoryPanel(s), "", "")

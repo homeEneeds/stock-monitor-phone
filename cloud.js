@@ -196,7 +196,9 @@
 
   // screens that need the shop PC directly are hidden here
   const st = document.createElement("style");
-  st.textContent = `a[data-route="moves"],a[data-route="trade"],a[data-route="check"],a[data-route="settings"],#who,#u-export{display:none!important}
+  st.textContent = `a[data-route="moves"],a[data-route="trade"],a[data-route="sales"],a[data-route="buys"],a[data-route="check"],a[data-route="settings"],#who,#u-export{display:none!important}
+    .rp-tiles li:has(> a[data-route="moves"]),.rp-tiles li:has(> a[data-route="sales"]),.rp-tiles li:has(> a[data-route="buys"]),.rp-tiles li:has(> a[data-route="check"]){display:none!important}
+    .rp-group:not(:has(a:not([data-route="moves"]):not([data-route="sales"]):not([data-route="buys"]):not([data-route="check"])))){display:none!important}
     #refresh{display:none!important}
     .addbtn,#clear,.shortlist .rm,#sugg,.supcell .supsel{display:none!important}
     .supcell .printonly{display:inline!important}

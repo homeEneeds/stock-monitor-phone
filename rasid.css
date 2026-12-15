@@ -155,3 +155,50 @@ html[data-mode="dark"] .minibar .c-ok { --c: #7d8fb8; }
 .shelf.stag .shelf-count .n { color: var(--navy); }
 html[data-mode="dark"] .shelf.stag .shelf-count .n { color: var(--ink); }
 .chip[class*="c-"]::before { display: none; }       /* the label says the status; no dot beside it */
+
+/* ---------- المبيعات / المشتريات ---------- */
+.fchips { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.fchips:empty { display: none; }
+.fchip { min-height: 30px; padding: 0 var(--s-3); gap: 6px; border-radius: 999px; font-size: var(--fs-13); font-weight: 500;
+  background: var(--navy); color: #ffffff; border: 1px solid var(--navy); }
+.fchip:hover:not(:disabled) { background: var(--navy-2); color: #ffffff; border-color: var(--navy-2); }
+html[data-mode="dark"] .fchip { background: var(--orange); color: #0f1626; border-color: var(--orange); }
+.sb-table td.txt { color: var(--ink-2); font-size: var(--fs-13); white-space: nowrap; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+.sb-table tfoot td { position: sticky; bottom: 0; background: var(--surface-2); border-top: 2px solid var(--navy); font-weight: 600; }
+html[data-mode="dark"] .sb-table tfoot td { border-top-color: var(--orange); }
+.sb-table .sub.up { color: var(--accent-ink); }
+.sb-table .sub.down { color: var(--ok); }
+.sb-bar { display: block; height: 4px; margin-top: 4px; background: var(--rule); border-radius: 2px; overflow: hidden; }
+.sb-bar i { display: block; height: 100%; background: var(--orange); border-radius: 2px; }
+.sb-note { margin-top: var(--s-2); color: var(--muted); font-size: var(--fs-13); }
+.sb-note p { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+.tr-dlg tr.is-ret td { color: var(--accent-ink); }
+.tr-dlg tfoot th { background: var(--surface-2); color: var(--ink); }
+html[data-mode="dark"] .trade-modes.seg .pill.on { background: transparent; color: var(--ink); border-color: transparent; }
+@media (max-width: 720px) {
+  .trade-tools .trade-modes { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .trade-tools .trade-modes .pill { flex: none; }
+  .trade-tools .trade-row .pills { flex-wrap: wrap; }
+}
+
+/* the report toolbar: the period and the filters as drop-down lists */
+.sb-bar-row { align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+.sb-period { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.sb-period select { min-height: 38px; font-weight: 600; color: var(--ink); min-width: 170px; }
+.sb-dd { position: relative; }
+.sb-dd > summary { min-height: 38px; padding: 0 var(--s-3); gap: var(--s-2); background: var(--surface); color: var(--ink);
+  border: 1px solid var(--rule-strong); border-radius: var(--r-button); font-weight: 600; font-size: var(--fs-13); cursor: pointer; }
+.sb-dd > summary:hover { border-color: var(--control-edge); }
+.sb-dd[open] > summary { border-color: var(--navy); }
+.sb-dd .f-n { min-width: 20px; height: 20px; line-height: 20px; padding: 0 6px; border-radius: 999px; text-align: center;
+  background: var(--orange); color: var(--navy); font-size: var(--fs-12); }
+.sb-menu { position: absolute; z-index: 25; top: calc(100% + 6px); inset-inline-start: 0; width: 300px; margin: 0;
+  padding: var(--s-3); gap: var(--s-3); background: var(--surface); border: 1px solid var(--rule-strong); border-radius: var(--r-window);
+  box-shadow: 0 12px 28px rgb(16 24 40 / .14); }
+.sb-f { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-13); color: var(--muted); }
+.sb-f select { min-height: 38px; width: 100%; }
+.sb-fclear { align-self: flex-start; }
+.sb-bar-row .fchips { flex: 1 1 auto; }
+@media (max-width: 720px) { .sb-menu { width: min(300px, calc(100vw - 32px)); } }
+.trade-tools.win { position: relative; z-index: 26; overflow: visible; }
+.trade-tools .win-body { overflow: visible; }

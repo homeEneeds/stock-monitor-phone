@@ -34,15 +34,15 @@ export const getJSON = async (path) => (await api(path)).json();
 // The password is held only while the locked report is open: leaving it (or reloading the page) asks for it again.
 // screens of each report an account may be given (الإعدادات -> المستخدمون)
 export const REPORT_ROUTES = { home: ["home", "store", "item"], shortage: ["shortage"], overview: ["overview"], items: ["items", "soon", "item"],
-  pricelist: ["pricelist", "item"], costs: ["costs"], moves: ["moves"], trade: ["trade"], check: ["check"], users: ["users"] };
+  pricelist: ["pricelist", "item"], costs: ["costs"], moves: ["moves"], trade: ["sales", "buys"], check: ["check"], users: ["users"] };
 export function routeAllowed(route) {
   const me = state.me;
   if (!me || me.admin) return true;
   if (route === "settings") return false;
-  if (route === "reports") return ["overview", "items", "pricelist", "costs", "moves", "trade", "check", "users"].some(routeAllowed);
+  if (route === "reports") return ["overview", "items", "pricelist", "costs", "moves", "sales", "buys", "check", "users"].some(routeAllowed);
   return (me.reports || []).some((rep) => (REPORT_ROUTES[rep] || []).includes(route));
 }
-export const REPORTS = { costs: "كلف", trade: "البيع والشراء", overview: "لوحة القيادة", items: "كل المواد", moves: "الحركات", check: "فحص البيانات" };
+export const REPORTS = { costs: "كلف", trade: "المبيعات والمشتريات", overview: "لوحة القيادة", items: "كل المواد", moves: "الحركات", check: "فحص البيانات" };
 state.reportLock = { set: false, locked: [] };
 export async function loadReportLock() {
   state.reportLock = await getJSON("/api/report-lock");
@@ -51,9 +51,11 @@ export async function loadReportLock() {
 let rpass = null;
 export const reportPass = () => rpass || "";
 export const reportUnlocked = () => rpass !== null;
+// المبيعات and المشتريات share one lock and one account permission, kept under the old key "trade" (saved settings keep working)
+export const lockKey = (route) => (route === "sales" || route === "buys" ? "trade" : route);
 export function needsReportPass(route) {
   if (state.me?.admin) return false;   // the owner signed in with the settings code
-  return state.reportLock.set && state.reportLock.locked.includes(route) && !reportUnlocked();
+  return state.reportLock.set && state.reportLock.locked.includes(lockKey(route)) && !reportUnlocked();
 }
 export async function unlockReports(pw) {
   const res = await fetch("/api/report-lock/check", { method: "POST", headers: { "Content-Type": "application/json" },

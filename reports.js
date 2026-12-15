@@ -1,5 +1,5 @@
 // التقارير — the index of every report, grouped like the contents page of a ledger. Each line opens one report.
-import { state, fmt, esc, routeAllowed } from "./core.js";
+import { state, fmt, esc, routeAllowed, lockKey } from "./core.js";
 import { icon } from "./icons.js";
 
 // what each report answers, in the shop's words; `n` is a live figure when one is cheap and true
@@ -12,7 +12,8 @@ const GROUPS = [
     { route: "moves", ic: "moves", name: "الحركات", what: "ما دخل وما خرج من كل مادة، بالتاريخ والفاتورة" },
   ]],
   ["البيع والمال", [
-    { route: "trade", ic: "trade", name: "البيع والشراء", what: "المبيعات والمشتريات والربح لأي فترة، حسب المادة أو التصنيف أو المستخدم" },
+    { route: "sales", ic: "trade", name: "المبيعات", what: "كل ما بيع في فترة تختارها: المواد والكميات والربح، حسب اليوم والفاتورة والمستخدم" },
+    { route: "buys", ic: "truck", name: "المشتريات", what: "كل ما اشتريته في فترة تختارها: المواد والكميات والأسعار، حسب الفاتورة والمورد" },
     { route: "costs", ic: "coins", name: "كلف", what: "قيمة البضاعة الموجودة بسعر الكلفة، لكل مخزن" },
   ]],
   ["أدوات", [
@@ -32,11 +33,11 @@ function render(el) {
         <h2 class="rp-gt" id="rg-${esc(title)}">${esc(title)}</h2>
         <ol class="rp-tiles">${list.map((x) => {
           const [n, unit] = x.n && rows.length ? x.n(rows) : [];
-          return `<li><a class="rp-tile" href="#/${x.route}" title="${esc(x.what)}">
+          return `<li><a class="rp-tile" href="#/${x.route}" data-route="${x.route}" title="${esc(x.what)}">
             <span class="rp-ic" aria-hidden="true">${icon(x.ic, 30)}</span>
             <span class="rp-name">${esc(x.name)}</span>
             ${n != null ? `<span class="rp-n"><b class="fnum">${fmt(n)}</b> ${unit}</span>` : ""}
-            ${locked.includes(x.route) ? `<span class="rp-lock" title="مقفل بكلمة سر التقارير">${icon("lock", 14)}<span class="sr">مقفل</span></span>` : ""}
+            ${locked.includes(lockKey(x.route)) ? `<span class="rp-lock" title="مقفل بكلمة سر التقارير">${icon("lock", 14)}<span class="sr">مقفل</span></span>` : ""}
           </a></li>`;
         }).join("")}</ol>
       </section>`).join("")}
