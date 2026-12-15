@@ -139,6 +139,7 @@
       case "/api/shortage": return json(200, get("shortage") || []);
       case "/api/suppliers": return json(200, get("suppliers") || []);
       case "/api/item-suppliers": return json(200, get("item_suppliers") || []);
+      case "/api/classes": return json(200, get("classes") || { classes: [], items: [] });
       case "/api/costs": return json(200, get("prices") || []);
       case "/api/usage": {   // the snapshot holds 90 days; the screen asks for 7, 30 or 90
         const u = get("usage");

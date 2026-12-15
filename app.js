@@ -1,5 +1,5 @@
 // Router, live polling and data loading.
-import { state, getJSON, parseHash, loadShortage, loadSuppliers, toast, esc, REPORTS, loadReportLock, needsReportPass, unlockReports, lockReports, routeAllowed } from "./core.js";
+import { state, getJSON, parseHash, loadShortage, loadSuppliers, loadClasses, onClasses, toast, esc, REPORTS, loadReportLock, needsReportPass, unlockReports, lockReports, routeAllowed } from "./core.js";
 import home from "./landing.js";
 import store from "./store.js";
 import overview from "./overview.js";
@@ -18,6 +18,8 @@ import { icon, logo } from "./icons.js";
 
 const SCREENS = { home, store, overview, shortage, items, soon, item, moves, settings, check, costs, trade, pricelist, users };
 const view = document.getElementById("view");
+// classifications load (or change) after a screen is drawn: let it redraw what shows them
+onClasses(() => { if (!state.data || !current) return; if (current.onClasses) current.onClasses(view, parseHash()); else current.onData?.(view, parseHash()); });
 const banner = document.getElementById("banner");
 const liveDot = document.getElementById("live-dot");
 const liveText = document.getElementById("live-text");
@@ -174,7 +176,7 @@ refreshBtn.onclick = async () => {
   refreshBtn.classList.add("busy");
   refreshLbl.textContent = "جارِ التحديث…";
   try {
-    await Promise.all([reloadNow(), loadShortage(), loadSuppliers()]);
+    await Promise.all([reloadNow(), loadShortage(), loadSuppliers(), loadClasses().catch(() => {})]);
     if (state.dbOk === false) throw new Error("لا يوجد اتصال بسبيدو");
     if (!current?.onData) renderRoute();
     toast("تم التحديث — البيانات مطابقة لسبيدو الآن");
@@ -314,7 +316,7 @@ sessionStorage.removeItem("pin");   // a reload also locks the settings again
   } catch { /* older server or offline: carry on */ }
   applyAccount();
   loadShortage().catch(() => {});
-  loadSuppliers().catch(() => {});
+  loadSuppliers().catch(() => {}); loadClasses().catch(() => {});
   loadReportLock().catch(() => {}).finally(renderRoute);
   poll();
 })();

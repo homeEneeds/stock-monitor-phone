@@ -1,5 +1,6 @@
 import { state, api, getJSON, STATUS, STATUS_ORDER, fmt, numCell, esc, chip, fmtDate, exportXlsx, setParams, today, localISO,
-  toast, itemSupplierOf, setItemSupplier, supplierName, addSupplier, onShortage } from "./core.js";
+  toast, itemSupplierOf, setItemSupplier, supplierName, addSupplier, onShortage,
+  classOf, classPath, inClass, classOptions, mainClasses, subClasses, setItemsClass, addClass, NO_CLASS } from "./core.js";
 import { normalize } from "./normalize.js";
 import { icon } from "./icons.js";
 
@@ -18,6 +19,7 @@ export function applyFilters(rows, p) {
   const words = q ? q.split(" ") : [];
   const status = csv(p, "status");
   const cats = csv(p, "cat").map(Number);
+  const cls = csv(p, "cls");
   const inStores = csv(p, "in").map(Number);
   const tmin = num(p, "tmin"), tmax = num(p, "tmax");
   const dmin = num(p, "dmin"), dmax = num(p, "dmax");
@@ -40,6 +42,7 @@ export function applyFilters(rows, p) {
     if (words.length) { const t = searchText(r); if (!words.every((w) => t.includes(w))) return false; }
     if (status.length && !status.includes(r.status)) return false;
     if (cats.length && !cats.includes(r.category_code)) return false;
+    if (cls.length && !cls.some((v) => inClass(r.code, v))) return false;
     const bal = inStores.length ? inStores.reduce((a, s) => a + (r.stores[s] || 0), 0) : r.total;
     if (inStores.length && !inStores.some((s) => (r.stores[s] || 0) > 0)) return false;
     if (tmin !== null && bal < tmin) return false;
@@ -67,6 +70,7 @@ function sortRows(rows, key, dir) {
     if (key === "status") return STATUS_RANK[r.status];
     if (key.startsWith("store_")) return r.stores[key.slice(6)] ?? 0;
     if (key === "supplier") return supplierName(itemSupplierOf(r.code)) || null;
+    if (key === "cls") return classPath(classOf(r.code)) || null;
     return r[key];
   };
   return [...rows].sort((a, b) => {
@@ -96,6 +100,8 @@ function columns(stores) {
         ${r.transfer_hint ? `<div class="hint">${icon("moves", 14)} ${esc(r.transfer_hint)}</div>` : ""}</td>`, x: (r) => r.name },
     { key: "supplier", label: "المورد", cell: (r) => `<td class="supcell">${supSelect(r)}<span class="printonly">${esc(supplierName(itemSupplierOf(r.code)))}</span></td>`,
       x: (r) => supplierName(itemSupplierOf(r.code)) },
+    { key: "cls", label: "التصنيف", cell: (r) => { const c = classOf(r.code); return `<td class="clscell">${c != null ? esc(classPath(c)) : `<span class="zero">—</span>`}</td>`; },
+      x: (r) => classPath(classOf(r.code)) },
     { key: "category", label: "المجموعة", cell: (r) => `<td>${esc(r.category || "—")}</td>`, x: (r) => r.category || "" },
     ...stores.map((s) => ({ key: `store_${s.code}`, label: s.name, cell: (r) => numCell(r.stores[s.code] || 0), x: (r) => r.stores[s.code] || 0 })),
     { key: "total", label: "الإجمالي", cell: (r) => `<td class="num ${r.total < 0 ? "neg" : ""}"><b>${r.abnormal ? `<span class="abn-flag" title="كمية غير طبيعية — غالباً باركود كُتب في خانة الكمية في سبيدو. صححها من سبيدو.">${icon("alert", 16)} </span>` : ""}${fmt(r.total)}</b>
@@ -158,7 +164,8 @@ function panelHtml(p) {
     <div class="win-body">
     <div class="f"><label>الحالة</label>${pills("status", STATUS_ORDER.map((s) => ({ v: s, label: STATUS[s].label, st: s })), csv(p, "status"), "الحالة")}</div>
     <div class="f"><label>موجودة في المخزن</label>${pills("in", stores.map((s) => ({ v: s.code, label: s.name })), csv(p, "in"), "موجودة في المخزن")}</div>
-    <div class="f"><label>المجموعة</label>${pills("cat", cats.map(([c, n]) => ({ v: c, label: n || "بدون" })), csv(p, "cat"), "المجموعة")}</div>
+    ${clsField(p)}
+    <div class="f"><label>المجموعة (سبيدو)</label>${pills("cat", cats.map(([c, n]) => ({ v: c, label: n || "بدون" })), csv(p, "cat"), "المجموعة")}</div>
     <div class="f"><label>الرصيد ${csv(p, "in").length ? "(في المخازن المحددة)" : "(الإجمالي)"}</label>
       <div class="pair"><input type="number" data-k="tmin" aria-label="الرصيد من" placeholder="من" value="${v("tmin")}"><input type="number" data-k="tmax" aria-label="الرصيد إلى" placeholder="إلى" value="${v("tmax")}"></div></div>
     <div class="f"><label>تكفي كم يوم</label>
@@ -257,6 +264,55 @@ function bindPanel(el, onChange) {
   loadSaved(el);
 }
 
+// ---------- choosing items to classify (PC only: the phone copy is read-only) ----------
+const picked = new Set();
+const canPick = () => !window.CLOUD;
+const pickTh = (shown) => canPick() ? `<th class="pick noprint"><input type="checkbox" class="pick-all" aria-label="تحديد كل المواد الظاهرة" ${shown.length && shown.every((r) => picked.has(r.code)) ? "checked" : ""}></th>` : "";
+const pickTd = (r) => canPick() ? `<td class="pick noprint"><input type="checkbox" data-pick="${r.code}" aria-label="تحديد ${esc(r.name)}" ${picked.has(r.code) ? "checked" : ""}></td>` : "";
+function clsField(p) {
+  const opts = [...mainClasses().flatMap((m) => [{ v: m.id, label: m.name }, ...subClasses(m.id).map((x) => ({ v: x.id, label: `↳ ${x.name}` }))]), { v: NO_CLASS, label: "غير مصنّفة" }];
+  return `<div class="f f-cls"><label>التصنيف</label>${pills("cls", opts, csv(p, "cls"), "التصنيف")}</div>`;
+}
+function drawPickBar(el) {
+  const bar = el.querySelector(".cls-bar"); if (!bar) return;
+  bar.hidden = !picked.size;
+  if (!picked.size) return;
+  const sel = bar.querySelector("#cb-cls"), keep = sel.value;
+  bar.querySelector(".cb-n").textContent = `حُدّدت ${fmt(picked.size)} مادة`;
+  sel.innerHTML = `<option value="">— اختر التصنيف —</option>${classOptions(keep, { none: false })}<option value="none">✕ إزالة التصنيف</option>`;
+  const shown = lastRows.slice(0, 2000);
+  bar.querySelector("#cb-all").textContent = `تحديد كل الظاهرة (${fmt(shown.length)})`;
+}
+async function newClassPrompt() {
+  const raw = prompt("اسم التصنيف الجديد.\nلتصنيف فرعي اكتب الرئيسي ثم / ثم الفرعي، مثل: مطبخ/قدور")?.trim();
+  if (!raw) return null;
+  const [mainName, subName] = raw.split("/").map((x) => x.trim());
+  let main = mainClasses().find((m) => m.name === mainName);
+  const mainId = main ? main.id : await addClass(mainName);
+  if (!subName) return mainId;
+  const sub = subClasses(mainId).find((x) => x.name === subName);
+  return sub ? sub.id : await addClass(subName, mainId);
+}
+function bindPickBar(el) {
+  const bar = el.querySelector(".cls-bar"); if (!bar) return;
+  const sel = bar.querySelector("#cb-cls");
+  bar.querySelector("#cb-apply").onclick = async () => {
+    if (!sel.value) { toast("اختر التصنيف أولاً"); sel.focus(); return; }
+    const id = sel.value === "none" ? null : Number(sel.value);
+    const codes = [...picked];
+    try {
+      await setItemsClass(codes, id);
+      toast(id == null ? `أُزيل التصنيف عن ${fmt(codes.length)} مادة` : `صُنّفت ${fmt(codes.length)} مادة في «${classPath(id)}»`);
+      picked.clear(); sel.value = ""; renderTable(el); drawPickBar(el);
+    } catch (err) { toast(err.message); }
+  };
+  bar.querySelector("#cb-new").onclick = async () => {
+    try { const id = await newClassPrompt(); if (id != null) { drawPickBar(el); sel.value = String(id); } } catch (err) { toast(err.message); }
+  };
+  bar.querySelector("#cb-all").onclick = () => { lastRows.slice(0, 2000).forEach((r) => picked.add(r.code)); renderTable(el); };
+  bar.querySelector("#cb-clear").onclick = () => { picked.clear(); renderTable(el); };
+}
+
 // ---------- table ----------
 let lastRows = [];
 function renderTable(el, { keepScroll = true } = {}) {
@@ -268,11 +324,13 @@ function renderTable(el, { keepScroll = true } = {}) {
   const wrap = el.querySelector(".tablewrap");
   const scroll = keepScroll ? wrap.scrollTop : 0;
   const shown = lastRows.slice(0, 2000);
-  wrap.innerHTML = lastRows.length ? `<table><thead><tr>${cols.map((c) =>
+  wrap.innerHTML = lastRows.length ? `<table><thead><tr>${pickTh(shown)}${cols.map((c) =>
       `<th data-key="${c.key}" class="${c.key === sort ? "sorted " + dir : ""}" aria-sort="${c.key === sort ? (dir === "asc" ? "ascending" : "descending") : "none"}"><button type="button" class="th-sort" aria-label="ترتيب حسب ${esc(c.label)}">${esc(c.label)}</button></th>`).join("")}</tr></thead>
-    <tbody>${shown.map((r) => `<tr class="${state.changedCodes.has(r.code) ? "updated" : ""}">${cols.map((c) => c.cell(r)).join("")}</tr>`).join("")}</tbody></table>`
+    <tbody>${shown.map((r) => `<tr class="${state.changedCodes.has(r.code) ? "updated" : ""}">${pickTd(r)}${cols.map((c) => c.cell(r)).join("")}</tr>`).join("")}</tbody></table>`
     : `<div class="empty">${icon("search", 32)}لا توجد مواد تطابق الفلاتر</div>`;
   wrap.scrollTop = scroll;
+  wrap.querySelectorAll("[data-pick]:checked").forEach((i) => i.closest("tr").classList.add("picked"));
+  drawPickBar(el);
   const totalQty = lastRows.reduce((a, r) => a + (r.abnormal ? 0 : r.total), 0);
   el.querySelector("#count").textContent = fmt(lastRows.length);
   el.querySelector("#k-qty").textContent = fmt(totalQty);
@@ -329,6 +387,13 @@ function render(el) {
           <div class="win-head"><h2>المواد</h2><span class="win-count" id="count">0</span><span class="cols-slot"></span></div>
           <div class="rep-search noprint"><span class="rs-ic">${icon("search", 20)}</span>
             <input class="search" id="q" type="search" aria-label="بحث في المواد بالاسم أو الباركود أو الرقم" placeholder="ابحث باسم المادة أو الباركود أو الرقم…" autocomplete="off"></div>
+          ${canPick() ? `<div class="cls-bar noprint" hidden role="region" aria-label="تصنيف المواد المحددة">
+            <span class="cb-n"></span>
+            <label class="cb-sel">صنّفها في <select id="cb-cls"></select></label>
+            <button type="button" class="primary" id="cb-apply">${icon("check", 18)}<span>تطبيق</span></button>
+            <button type="button" id="cb-new">${icon("plus", 16)}<span>تصنيف جديد</span></button>
+            <button type="button" class="link" id="cb-all"></button>
+            <button type="button" class="link" id="cb-clear">إلغاء التحديد</button></div>` : ""}
           <div class="tablewrap"></div>
         </section>
       </section>
@@ -376,6 +441,19 @@ function render(el) {
   document.addEventListener("click", (e) => { const d = slot.querySelector("details[open]"); if (d && !slot.contains(e.target)) d.open = false; });
   const wrap = el.querySelector(".tablewrap");
   wrap.addEventListener("click", (e) => { if (e.target.closest(".supsel")) e.stopPropagation(); });
+  // ticking items to classify them together
+  wrap.addEventListener("change", (e) => {
+    const all = e.target.closest(".pick-all");
+    if (all) { lastRows.slice(0, 2000).forEach((r) => (all.checked ? picked.add(r.code) : picked.delete(r.code))); renderTable(el); return; }
+    const one = e.target.closest("[data-pick]"); if (!one) return;
+    const code = Number(one.dataset.pick);
+    if (one.checked) picked.add(code); else picked.delete(code);
+    one.closest("tr").classList.toggle("picked", one.checked);
+    const shown = lastRows.slice(0, 2000), head = wrap.querySelector(".pick-all");
+    if (head) head.checked = shown.length > 0 && shown.every((r) => picked.has(r.code));
+    drawPickBar(el);
+  });
+  bindPickBar(el);
   wrap.addEventListener("change", async (e) => {
     const sel = e.target.closest("[data-sup]"); if (!sel) return;
     const code = Number(sel.dataset.sup);
@@ -406,5 +484,10 @@ function render(el) {
 export default {
   render,
   onData: (el) => renderTable(el),
+  onClasses: (el) => {   // classes loaded or changed: refresh the column, the filter and the picker
+    const f = el.querySelector(".filters .f-cls");
+    if (f) f.outerHTML = clsField(currentParams());
+    renderTable(el);
+  },
   onParams: (el) => renderAll(el),
 };

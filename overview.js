@@ -1,7 +1,7 @@
 // لوحة القيادة — the decisions first (what to order, move, fix, clear), then the numbers behind them.
 // Everything is computed from the items the screens already have, so it works on the phone copy too.
 // Filters (search, store, group) narrow every panel; each panel opens the matching list.
-import { state, getJSON, STATUS, STATUS_ORDER, fmt, esc, fmtDate, setParams } from "./core.js";
+import { state, getJSON, STATUS, STATUS_ORDER, fmt, esc, fmtDate, setParams, inClass, classOf, classById, classOptions, mainClasses } from "./core.js";
 import { normalize } from "./normalize.js";
 import { icon } from "./icons.js";
 import { fold, bindFolds } from "./fold.js";
@@ -12,19 +12,21 @@ const params = () => new URLSearchParams(location.hash.split("?")[1] || "");
 const URG = { out: 0, soon: 1, low: 2 };
 
 function scope(p) {
-  const store = p.get("store") ?? "", cat = p.get("cat") ?? "";
+  const store = p.get("store") ?? "", cat = p.get("cat") ?? "", cls = p.get("cls") ?? "";
   const q = normalize(p.get("q") || ""), words = q ? q.split(" ") : [];
   const qty = (r) => (store === "" ? r.total : r.stores[store] || 0);
   const rows = state.data.rows.filter((r) => r.active && !r.hidden
     && (cat === "" || String(r.category_code) === cat)
+    && inClass(r.code, cls)
     && (!words.length || words.every((w) => normalize(`${r.name} ${r.code} ${r.barcodes.join(" ")}`).includes(w))));
-  return { rows, qty, store, cat, q: p.get("q") || "" };
+  return { rows, qty, store, cat, cls, q: p.get("q") || "" };
 }
 // link to «كل المواد» with the same store / group narrowing
 const itemsLink = (s, extra) => {
   const u = new URLSearchParams(extra);
   if (s.store !== "") u.set("in", s.store);
   if (s.cat !== "") u.set("cat", s.cat);
+  if (s.cls) u.set("cls", s.cls);
   if (s.q) u.set("q", s.q);
   return `#/items?${u}`;
 };
@@ -117,6 +119,22 @@ function categoryPanel(s) {
     : `<div class="empty small">لا توجد مواد</div>`;
 }
 
+// per main class: what sold in 30 days, the stock value, and how many items (unclassified last)
+function classesPanel(s) {
+  const by = new Map();
+  for (const r of s.rows) {
+    const id = classOf(r.code), k = id == null ? 0 : (classById(id).parent_id ?? id);
+    const v = by.get(k) || { k, name: k ? classById(k).name : "غير مصنّفة", n: 0, sold: 0, value: 0 };
+    v.n++; v.sold += (r.sold_30 || 0) * (r.sale_price || 0);
+    if (s.qty(r) > 0 && !r.abnormal) v.value += s.qty(r) * (r.sale_price || 0);
+    by.set(k, v);
+  }
+  const list = [...by.values()].sort((a, b) => (a.k === 0) - (b.k === 0) || b.sold - a.sold);
+  const max = Math.max(...list.map((x) => x.sold), 1);
+  return `<ul class="dlist">${list.map((x) => `<li><a href="${itemsLink({ ...s, cls: String(x.k) }, { sort: "sold_30", dir: "desc" })}"><span class="dl-l">${esc(x.name)}</span>
+      ${bar(x.sold, max, "c-ok")}<span class="dl-n fnum">${money(x.sold)}</span><span class="dl-p">${fmt(x.n)} مادة · بضاعة ${money(x.value)}</span></a></li>`).join("")}</ul>`;
+}
+
 function topList(rows, val, sub, empty, cls = "") {
   if (!rows.length) return `<div class="empty small">${empty}</div>`;
   const max = Math.max(...rows.map(val), 1);
@@ -132,7 +150,8 @@ function panels(s) {
   const stag = rows.filter((r) => r.status === "stagnant" && qty(r) > 0).sort((a, b) => qty(b) - qty(a)).slice(0, 10);
   const win = (cls, ic, title, body, href, more) => `<section class="win dpanel ${cls}"><div class="win-head">${icon(ic, 16)}<h2>${title}</h2>
       ${href ? `<a class="win-act" href="${href}">${more} ${icon("chevron", 14)}</a>` : ""}</div><div class="win-body">${body}</div></section>`;
-  return win("", "chart", "حالة المواد", statusPanel(s), itemsLink(s, {}), "كل المواد")
+  return (mainClasses().length ? win("wide", "layers", "التصنيفات — مبيع 30 يوماً (قيمة تقريبية)", classesPanel(s), "#/trade?mode=classes", "البيع والشراء") : "")
+    + win("", "chart", "حالة المواد", statusPanel(s), itemsLink(s, {}), "كل المواد")
     + win("", "store", "المخازن", storesPanel(s), "#/home", "المخازن")
     + win("", "layers", "المجموعات الأكثر مبيعاً (30 يوماً)", categoryPanel(s), "", "")
     + win("wide", "chart", "الأكثر مبيعاً (30 يوماً)", topList(top, (r) => r.sold_30, (r) => `سعر ${r.sale_price ? money(r.sale_price) : "—"}`, "لا مبيعات في آخر 30 يوماً", "c-ok"), itemsLink(s, { sort: "sold_30", dir: "desc" }), "الكل")
@@ -164,6 +183,12 @@ async function today(el) {
   } catch { box.hidden = true; }
 }
 
+function fillCls(el) {
+  const cl = el.querySelector("#d-cls"); if (!cl) return;
+  cl.innerHTML = classOptions(params().get("cls") ?? "", { all: "كل التصنيفات" });
+  el.querySelector("#d-cls-l").hidden = !mainClasses().length;
+}
+
 function render(el) {
   const p = params();
   const cats = [...new Map(state.data.rows.filter((r) => r.category_code !== null).map((r) => [r.category_code, r.category])).entries()].sort((a, b) => a[0] - b[0]);
@@ -177,6 +202,7 @@ function render(el) {
         <div class="rep-search"><span class="rs-ic">${icon("search", 20)}</span>
           <input class="search" id="d-q" type="search" aria-label="بحث في المواد" placeholder="ابحث عن مادة أو مجموعة مواد…" autocomplete="off"></div>
         <label class="trade-sel">المخزن <select id="d-store"><option value="">كل المخازن</option>${state.data.stores.map((s) => `<option value="${s.code}">${esc(s.name)}</option>`).join("")}</select></label>
+        <label class="trade-sel" id="d-cls-l">التصنيف <select id="d-cls"></select></label>
         <label class="trade-sel">المجموعة <select id="d-cat"><option value="">كل المجموعات</option>${cats.map(([c, n]) => `<option value="${c}">${esc(n || "بدون")}</option>`).join("")}</select></label>
         <button type="button" id="d-reset" class="secondary">${icon("x", 16)}<span>مسح الفلاتر</span></button>
         <span class="d-scope" id="d-scope"></span>
@@ -188,20 +214,21 @@ function render(el) {
     ${fold("dash-panels", "التفاصيل", `<div class="dgrid" id="d-panels"></div>`, { ic: "chart", note: "الحالة، المخازن، المجموعات، الأكثر مبيعاً، الراكدة" })}
     <section class="win dpanel wide" id="d-today" hidden><div class="win-head">${icon("moves", 16)}<h2>نشاط اليوم</h2>
       <a class="win-act" href="#/moves">الحركات ${icon("chevron", 14)}</a></div><div class="win-body"></div></section>`;
-  const q = el.querySelector("#d-q"), st = el.querySelector("#d-store"), ct = el.querySelector("#d-cat");
+  const q = el.querySelector("#d-q"), st = el.querySelector("#d-store"), ct = el.querySelector("#d-cat"), cl = el.querySelector("#d-cls");
   q.value = p.get("q") || ""; st.value = p.get("store") ?? ""; ct.value = p.get("cat") ?? "";
+  fillCls(el);
   const set = () => {
     const pp = new URLSearchParams();
-    if (q.value.trim()) pp.set("q", q.value); if (st.value !== "") pp.set("store", st.value); if (ct.value !== "") pp.set("cat", ct.value);
+    if (q.value.trim()) pp.set("q", q.value); if (st.value !== "") pp.set("store", st.value); if (ct.value !== "") pp.set("cat", ct.value); if (cl.value !== "") pp.set("cls", cl.value);
     setParams(pp); draw(el);
   };
   let t; q.addEventListener("input", () => { clearTimeout(t); t = setTimeout(set, 150); });
-  st.onchange = set; ct.onchange = set;
-  el.querySelector("#d-reset").onclick = () => { q.value = ""; st.value = ""; ct.value = ""; set(); };
+  st.onchange = set; ct.onchange = set; cl.onchange = set;
+  el.querySelector("#d-reset").onclick = () => { q.value = ""; st.value = ""; ct.value = ""; cl.value = ""; set(); };
   el.querySelector("#print").onclick = () => window.print();
   bindFolds(el);
   draw(el);
   today(el);
 }
 
-export default { render, onData: (el) => { if (el.querySelector("#d-hero")) { draw(el); today(el); } }, onParams: (el) => { if (el.querySelector("#decisions")) draw(el); } };
+export default { render, onClasses: (el) => { if (el.querySelector("#d-hero")) { fillCls(el); draw(el); } }, onData: (el) => { if (el.querySelector("#d-hero")) { draw(el); today(el); } }, onParams: (el) => { if (el.querySelector("#decisions")) draw(el); } };

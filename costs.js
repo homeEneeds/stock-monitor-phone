@@ -1,6 +1,6 @@
 // كلف — value of the stock on hand at cost price, overall or per store.
 // Prices come from /api/costs (kept apart from /api/items so a locked report stays closed on the server too).
-import { state, api, esc, exportXlsx, fmtDate, today, reportPass, lockReports, needsReportPass, loadReportLock, setParams } from "./core.js";
+import { state, api, esc, exportXlsx, fmtDate, today, reportPass, lockReports, needsReportPass, loadReportLock, setParams, inClass, classOptions, classPath, mainClasses, NO_CLASS } from "./core.js";
 import { normalize } from "./normalize.js";
 import { icon } from "./icons.js";
 
@@ -18,7 +18,8 @@ const qtyIn = (r, store) => (store === ""
 
 // Items counted: real stock (> 0) in the chosen store; abnormal quantities (barcode typed as qty) are left out.
 function build(store) {
-  const all = state.data.rows.map((r) => {
+  const cls = params().get("cls") ?? "";
+  const all = state.data.rows.filter((r) => inClass(r.code, cls)).map((r) => {
     const p = prices.get(r.code) || { cost: 0, sale: 0 };
     const qty = qtyIn(r, store);
     return { r, qty, cost: p.cost, sale: p.sale, value: qty * p.cost, saleValue: qty * p.sale };
@@ -75,8 +76,11 @@ function draw(el) {
   const storeName = store === "" ? "كل المخازن" : stores.find((s) => String(s.code) === store)?.name || "";
 
   el.querySelector("#count").textContent = NF.format(rows.length);
-  el.querySelector("#tbl-title").textContent = `المواد — ${storeName}`;
-  el.querySelector(".printtitle").textContent = `كلف — ${storeName} — ${fmtDate(today())}`;
+  const clsV = p.get("cls") ?? "", clsName = clsV === "" ? "" : clsV === NO_CLASS ? "غير مصنّفة" : classPath(Number(clsV));
+  el.querySelector("#tbl-title").textContent = `المواد — ${storeName}${clsName ? " — " + clsName : ""}`;
+  el.querySelector(".printtitle").textContent = `كلف — ${storeName}${clsName ? " — " + clsName : ""} — ${fmtDate(today())}`;
+  const cs = el.querySelector("#c-cls");
+  if (cs) { cs.innerHTML = classOptions(clsV, { all: "كل التصنيفات" }); cs.value = clsV; el.querySelector("#c-cls-l").hidden = !mainClasses().length; }
   el.querySelector("#notes").innerHTML = [
     noCost ? `<div class="card-note n-warn">${icon("alert", 18)}<span>${NF.format(noCost)} مادة متوفرة بلا سعر كلفة في سبيدو — قيمتها محسوبة صفراً.</span></div>` : "",
     abnormal ? `<div class="card-note n-hint">${icon("info", 18)}<span>استُبعدت ${NF.format(abnormal)} مادة كميتها غير طبيعية (غالباً باركود في خانة الكمية).</span></div>` : "",
@@ -124,6 +128,7 @@ async function render(el) {
       </div>
     </header>
     <div class="printtitle"></div>
+    <div class="cost-filter noprint"><label class="trade-sel" id="c-cls-l" hidden>التصنيف <select id="c-cls"></select></label></div>
     <div class="kpis cost-stores noprint" id="storewins" role="group" aria-label="اختر المخزن"></div>
     <div id="notes" class="cost-notes"></div>
     <section class="win rep">
@@ -169,11 +174,13 @@ async function render(el) {
       el._rows.map((x) => [x.r.code, x.r.name, x.qty, x.cost, x.value, x.sale, x.saleValue]));
   };
   el.querySelector("#print").onclick = () => window.print();
+  el.querySelector("#c-cls").onchange = (e) => { const pp = params(); if (e.target.value === "") pp.delete("cls"); else pp.set("cls", e.target.value); setParams(pp); draw(el); };
   draw(el);
 }
 
 export default {
   render,
+  onClasses: (el) => { if (prices && el.querySelector("#c-cls")) draw(el); },
   onData: async (el) => {
     if (needsReportPass("costs")) return;
     try { await loadPrices(); } catch { return; }   // prices changed in Speedo are picked up with the rest

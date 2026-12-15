@@ -1,5 +1,5 @@
 // الإعدادات — locked with a code (رمز الدخول). Holds the stock settings, the suppliers list and the code itself.
-import { api, getJSON, esc, toast, loadSuppliers, state, REPORTS, loadReportLock, lockReports } from "./core.js";
+import { api, getJSON, esc, toast, loadSuppliers, loadClasses, mainClasses, subClasses, classOf, classById, state, REPORTS, loadReportLock, lockReports } from "./core.js";
 import { icon, logo } from "./icons.js";
 
 const FIELDS = [
@@ -74,6 +74,20 @@ async function page(el, pinSet) {
           </form>
         </div>
       </section>
+      <section class="win sup-win cls-win" aria-labelledby="h-cls">
+        <div class="win-head"><h2 id="h-cls" class="win-toggle-h">
+          <button type="button" class="win-toggle" id="cls-toggle" aria-expanded="false" aria-controls="cls-body">
+            ${icon("layers", 16)}<span>التصنيفات</span><span class="win-count" id="cls-count">0</span>
+            <span class="tg-hint">فتح وتعديل</span><span class="tg-ic">${icon("chevron-down", 18)}</span></button></h2></div>
+        <div class="win-body" id="cls-body" hidden>
+          <p class="sub">تصنيفاتك أنت للمواد: تصنيف رئيسي وتحته فرعي، ولكل مادة تصنيف واحد. تُحفظ هنا فقط ولا تُكتب في سبيدو. تُصنَّف المواد دفعة واحدة من «كل المواد»: حدّد المواد ثم اختر التصنيف.</p>
+          <div id="clss"></div>
+          <form id="addcls" class="suprow addrow cls-add">
+            <div class="f"><label for="cls-new-name">تصنيف رئيسي جديد</label><input id="cls-new-name" name="name" maxlength="60" required placeholder="مثلاً: أدوات مطبخ"></div>
+            <button class="primary" type="submit">${icon("plus", 18)}<span>إضافة</span></button>
+          </form>
+        </div>
+      </section>
       <section class="win" aria-labelledby="h-stock">
         <div class="win-head">${icon("settings", 16)}<h2 id="h-stock">إعدادات المخزون</h2></div>
         <div class="win-body"><form id="sf"></form></div>
@@ -102,6 +116,8 @@ async function page(el, pinSet) {
   el.querySelector("#lock")?.addEventListener("click", () => { sessionStorage.removeItem("pin"); lockScreen(el); });
   supToggle(el);
   drawSuppliers(el);
+  foldToggle(el, "cls", "#cls-new-name");
+  drawClasses(el);
   settingsForm(el);
   pinForm(el, pinSet);
   reportLockForm(el);
@@ -194,6 +210,68 @@ async function drawSuppliers(el) {
       drawSuppliers(el);
       add.elements.name.focus();
     } catch (err) { toast(err.message); }
+  };
+}
+
+// ---------- classifications (التصنيفات) ----------
+function foldToggle(el, key, focusSel) {
+  const btn = el.querySelector(`#${key}-toggle`), body = el.querySelector(`#${key}-body`);
+  const set = (open) => {
+    body.hidden = !open;
+    btn.setAttribute("aria-expanded", open);
+    btn.querySelector(".tg-hint").textContent = open ? "إغلاق" : "فتح وتعديل";
+    localStorage.setItem(`${key}-open`, open ? "1" : "");
+  };
+  set(localStorage.getItem(`${key}-open`) === "1");
+  btn.onclick = () => { set(body.hidden); if (!body.hidden) el.querySelector(focusSel).focus(); };
+}
+async function drawClasses(el) {
+  try { await loadClasses(); } catch (err) { el.querySelector("#clss").innerHTML = `<div class="empty small">${esc(err.message)}</div>`; return; }
+  const counts = new Map();
+  for (const r of state.data?.rows || []) {
+    const id = classOf(r.code); if (id == null) continue;
+    counts.set(id, (counts.get(id) || 0) + 1);
+    const pid = classById(id).parent_id; if (pid != null) counts.set(pid, (counts.get(pid) || 0) + 1);
+  }
+  const box = el.querySelector("#clss");
+  el.querySelector("#cls-count").textContent = mainClasses().length;
+  const row = (c, sub) => `
+    <form class="suprow cls-row${sub ? " cls-sub" : ""}" data-id="${c.id}">
+      <span class="cls-name">${sub ? `<span class="cls-arrow" aria-hidden="true">↳</span>` : ""}<input name="name" value="${esc(c.name)}" maxlength="60" required aria-label="اسم التصنيف ${esc(c.name)}"></span>
+      <span class="cls-n">${counts.get(c.id) || 0} مادة</span>
+      <span class="rowact">
+        <button type="submit" class="secondary">حفظ</button>
+        <button type="button" class="rm danger icon-btn" data-del="${c.id}" title="حذف التصنيف" aria-label="حذف التصنيف ${esc(c.name)}">${icon("trash", 18)}</button>
+      </span>
+    </form>`;
+  box.innerHTML = mainClasses().length ? mainClasses().map((m) => `<div class="cls-group">${row(m, false)}${subClasses(m.id).map((x) => row(x, true)).join("")}
+      <form class="cls-addsub" data-parent="${m.id}"><input name="name" maxlength="60" required placeholder="تصنيف فرعي تحت «${esc(m.name)}»…" aria-label="تصنيف فرعي جديد تحت ${esc(m.name)}">
+        <button type="submit" class="secondary">${icon("plus", 16)}<span>فرعي</span></button></form></div>`).join("")
+    : `<div class="empty small">لا توجد تصنيفات بعد — أضف أول تصنيف رئيسي في الأسفل</div>`;
+  box.querySelectorAll("form.cls-row").forEach((f) => f.onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api(`/api/classes/${f.dataset.id}`, { method: "PUT", body: { name: f.elements.name.value } }); toast("حُفظ التصنيف"); drawClasses(el); }
+    catch (err) { authError(el, err); }
+  });
+  box.querySelectorAll("form.cls-addsub").forEach((f) => f.onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api("/api/classes", { method: "POST", body: { name: f.elements.name.value, parent_id: Number(f.dataset.parent) } }); await drawClasses(el);
+      el.querySelector(`form.cls-addsub[data-parent="${f.dataset.parent}"] input`)?.focus(); }
+    catch (err) { toast(err.message); }
+  });
+  box.onclick = async (e) => {
+    const b = e.target.closest("[data-del]"); if (!b) return;
+    const c = classById(Number(b.dataset.del)); if (!c) return;
+    const subs = subClasses(c.id).length, n = counts.get(c.id) || 0;
+    if (!confirm(`حذف التصنيف «${c.name}»؟${subs ? `\nيُحذف معه ${subs} تصنيف فرعي.` : ""}${n ? `\n${n} مادة تصبح غير مصنّفة.` : ""}\nلا يتغيّر شيء في سبيدو.`)) return;
+    try { await api(`/api/classes/${c.id}`, { method: "DELETE" }); toast(`حُذف «${c.name}»`); drawClasses(el); }
+    catch (err) { authError(el, err); }
+  };
+  const add = el.querySelector("#addcls");
+  add.onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api("/api/classes", { method: "POST", body: { name: add.elements.name.value } }); add.reset(); await drawClasses(el); add.elements.name.focus(); }
+    catch (err) { toast(err.message); }
   };
 }
 

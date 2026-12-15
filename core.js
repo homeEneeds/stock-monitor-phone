@@ -11,7 +11,7 @@ export const STATUS = {
 };
 export const STATUS_ORDER = ["negative", "out", "soon", "low", "stagnant", "ok", "new"];
 
-export const state = { data: null, dbOk: null, marker: null, lastFetch: null, changedCodes: new Set(), shortage: new Map(), suppliers: [] };
+export const state = { data: null, dbOk: null, marker: null, lastFetch: null, changedCodes: new Set(), shortage: new Map(), suppliers: [], classes: [] };
 
 export async function api(path, opts = {}) {
   const res = await fetch(path, {
@@ -148,6 +148,55 @@ export async function toggleShortage(row, anchor) {
   await addShortage(row.code, { supplier_id: sid });
   const sup = supplierName(sid);
   toast(`أُضيفت «${row.name}» إلى النواقص${sup ? " — " + sup : ""}`, { undo: () => removeShortage(row.code) });
+}
+
+// ---------- classifications (التصنيفات): a main class with sub-classes, one class per item, kept in the app ----------
+const itemClass = new Map();   // item code -> class id (a main class or a sub-class)
+const classSubs = new Set();   // listeners: screens redraw when classes change
+export const onClasses = (fn) => { classSubs.add(fn); return () => classSubs.delete(fn); };
+export const classById = (id) => state.classes.find((c) => c.id === id) || null;
+export const classOf = (code) => { const id = itemClass.get(code); return id != null && classById(id) ? id : null; };
+export const mainClassOf = (code) => { const c = classById(classOf(code)); return c ? (c.parent_id ?? c.id) : null; };
+export const mainClasses = () => state.classes.filter((c) => c.parent_id == null);
+export const subClasses = (id) => state.classes.filter((c) => c.parent_id === id);
+export const className = (id) => classById(id)?.name || "";
+// «مطبخ ← قدور» for a sub-class, the name alone for a main one
+export function classPath(id) {
+  const c = classById(id); if (!c) return "";
+  const m = c.parent_id != null ? classById(c.parent_id) : null;
+  return m ? `${m.name} ← ${c.name}` : c.name;
+}
+export const NO_CLASS = "0";   // filter value for items without a class
+// Does the item match a class filter value? A main class matches its sub-classes too; "0" is «غير مصنّفة».
+export function inClass(code, v) {
+  if (v === "" || v == null) return true;
+  const id = classOf(code);
+  if (String(v) === NO_CLASS) return id == null;
+  if (id == null) return false;
+  return String(id) === String(v) || String(classById(id).parent_id) === String(v);
+}
+// <option>s: each main class followed by its sub-classes (indented)
+export function classOptions(selected = "", { none = true, all = "" } = {}) {
+  const o = (v, t) => `<option value="${v}" ${String(selected) === String(v) ? "selected" : ""}>${esc(t)}</option>`;
+  return (all ? o("", all) : "") + mainClasses().map((m) => o(m.id, m.name) + subClasses(m.id).map((s) => o(s.id, `   ↳ ${s.name}`)).join("")).join("")
+    + (none ? o(NO_CLASS, "غير مصنّفة") : "");
+}
+export async function loadClasses() {
+  const d = await getJSON("/api/classes");
+  state.classes = d.classes || [];
+  itemClass.clear();
+  for (const x of d.items || []) itemClass.set(x.code, x.class_id);
+  classSubs.forEach((fn) => fn());
+}
+export async function setItemsClass(codes, classId) {
+  await api("/api/item-classes", { method: "PUT", body: { codes, class_id: classId } });
+  for (const c of codes) { if (classId == null) itemClass.delete(c); else itemClass.set(c, classId); }
+  classSubs.forEach((fn) => fn());
+}
+export async function addClass(name, parentId = null) {
+  const { id } = await (await api("/api/classes", { method: "POST", body: { name, parent_id: parentId } })).json();
+  await loadClasses();
+  return id;
 }
 
 // ---------- suppliers (الموردين) ----------

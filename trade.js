@@ -1,7 +1,7 @@
 // البيع والشراء — what sold and what was bought in a period, and whether buying keeps pace with selling.
 // Data from /api/trade (behind the report password when this report is locked).
 import { state, api, esc, exportXlsx, fmtDate, localISO, today, reportPass, lockReports, needsReportPass, loadReportLock,
-  setParams, itemSupplierOf, supplierName } from "./core.js";
+  setParams, itemSupplierOf, supplierName, inClass, classOf, classById, classPath, classOptions, mainClasses, subClasses } from "./core.js";
 import { normalize } from "./normalize.js";
 import { icon } from "./icons.js";
 import { fold, bindFolds } from "./fold.js";
@@ -11,8 +11,8 @@ const NF0 = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const money = (n) => NF0.format(Math.round(n || 0));
 const num = (n) => NF.format(n || 0);
 const params = () => new URLSearchParams(location.hash.split("?")[1] || "");
-const MODES = { sales: "مبيعات", buys: "مشتريات", compare: "مقارنة", users: "حسب المستخدم" };
-const MODE_ICON = { sales: "chart", buys: "truck", compare: "moves", users: "user" };
+const MODES = { sales: "مبيعات", buys: "مشتريات", compare: "مقارنة", classes: "حسب التصنيف", users: "حسب المستخدم" };
+const MODE_ICON = { sales: "chart", buys: "truck", compare: "moves", classes: "layers", users: "user" };
 const PRESETS = { today: "اليوم", week: "هذا الأسبوع", month: "هذا الشهر", last30: "آخر 30 يوماً", lastmonth: "الشهر الماضي" };
 const VERDICT = {
   over: { label: "شراء زائد", cls: "c-stagnant", hint: "اشتريت أكثر مما بعت بكثير — يتكدّس المخزون" },
@@ -161,6 +161,7 @@ async function draw(el, { fresh = false } = {}) {
   const per = period(p);
   const store = p.get("store") ?? "";
   const sup = p.get("sup") ?? "";
+  const cls = p.get("cls") ?? "";
   const user = mode === "sales" ? p.get("user") || "" : "";   // a seller narrows the sales view only
   const pct = state.data?.settings?.balance_pct ?? 50;
   const my = ++token;
@@ -170,6 +171,9 @@ async function draw(el, { fresh = false } = {}) {
   el.querySelectorAll("[data-preset]").forEach((b) => { const on = b.dataset.preset === per.preset; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
   el.querySelector("#t-from").value = per.from; el.querySelector("#t-to").value = per.to;
   el.querySelector("#t-store").value = store; el.querySelector("#t-sup").value = sup;
+  const tc = el.querySelector("#t-cls");
+  tc.innerHTML = classOptions(cls, { all: "كل التصنيفات" }); tc.value = cls;
+  el.querySelector("#t-cls-l").hidden = mode === "users" || !mainClasses().length;
   el.querySelector("#verdicts").hidden = mode !== "compare";
   el.querySelector("#t-user-l").hidden = mode !== "sales";
   el.querySelector("#t-sup-l").hidden = mode === "users";
@@ -193,11 +197,12 @@ async function draw(el, { fresh = false } = {}) {
   const hasPrev0 = !!data.first_date && prev.from >= data.first_date;
   if (mode === "users") return drawUsers(el, data, prevData, hasPrev0, per, prev, store);
 
-  const supOk = (code) => sup === "" || (sup === "none" ? itemSupplierOf(code) === null : String(itemSupplierOf(code)) === sup);
+  const supOk = (code) => (sup === "" || (sup === "none" ? itemSupplierOf(code) === null : String(itemSupplierOf(code)) === sup)) && inClass(code, cls);
   let items = enrich(data.items).filter((x) => supOk(x.code));
   const prevItems = enrich(prevData.items).filter((x) => supOk(x.code));
   items.forEach((x) => { x.v = verdict(x, pct); });
   const hasPrev = !!data.first_date && prev.from >= data.first_date;
+  if (mode === "classes") return drawClasses(el, items, prevItems, hasPrev, per, prev, store, cls);
   const t = totals(items), pt = totals(prevItems);
   const counts = { over: 0, under: 0, ok: 0 };
   items.forEach((x) => { if (x.v) counts[x.v]++; });
@@ -253,6 +258,79 @@ async function draw(el, { fresh = false } = {}) {
     pp.set("dir", k === sort ? (dir === "asc" ? "desc" : "asc") : (k === "name" || k === "verdict" ? "asc" : "desc"));
     pp.set("sort", k); setParams(pp);
     Promise.resolve(draw(el)).then(() => el.querySelector(`.tablewrap th[data-key="${k}"] .th-sort`)?.focus());
+  });
+}
+
+// ---------- sales and buying per classification (حسب التصنيف) ----------
+// Without a class filter: one row per main class. With a main class chosen: one row per sub-class inside it.
+function drawClasses(el, items, prevItems, hasPrev, per, prev, store, cls) {
+  const p = params();
+  const parent = cls !== "" && cls !== "0" && classById(Number(cls))?.parent_id == null ? Number(cls) : null;
+  const keyOf = (code) => {
+    const id = classOf(code);
+    if (parent != null) return id === parent ? `m${parent}` : String(id);   // items put on the main class itself
+    if (id == null) return "0";
+    return String(classById(id).parent_id ?? id);
+  };
+  const label = (k) => (k === "0" ? "غير مصنّفة" : k.startsWith("m") ? `${classById(parent).name} (بلا فرعي)` : classById(Number(k))?.name || "");
+  const group = (list) => {
+    const g = new Map();
+    for (const x of list) {
+      const k = keyOf(x.code);
+      const a = g.get(k) || { key: k, n: 0, soldQty: 0, soldValue: 0, profit: 0, buyValue: 0, buyQty: 0 };
+      a.n++; a.soldQty += x.soldQty; a.soldValue += x.soldValue; a.profit += x.profit; a.buyValue += x.buyValue; a.buyQty += x.buyQty;
+      g.set(k, a);
+    }
+    return g;
+  };
+  const now = group(items), before = group(prevItems);
+  let rows = [...now.values()].map((r) => ({ ...r, code: "", name: label(r.key), prevValue: before.get(r.key)?.soldValue || 0 }));
+  const t = totals(items), pt = totals(prevItems);
+  const q = normalize(p.get("q") || "");
+  if (q) rows = rows.filter((r) => normalize(r.name).includes(q));
+  const pctOf = (v, all) => (all ? NF.format(Math.round(v / all * 1000) / 10) + "%" : "—");
+  const cols = [
+    { key: "name", label: parent != null ? `التصنيف الفرعي في «${esc(classById(parent).name)}»` : "التصنيف",
+      cell: (r) => `<td class="name"><button type="button" class="linklike" data-cls="${r.key}">${esc(r.name)}</button><div class="sub">${num(r.n)} مادة${r.key === "0" ? " · صنّفها من «كل المواد»" : ""}</div></td>`, x: (r) => r.name },
+    { key: "soldQty", label: "الكمية المباعة", cell: (r) => `<td class="num">${num(r.soldQty)}</td>`, x: (r) => r.soldQty },
+    { key: "soldValue", label: "قيمة المبيعات", cell: (r) => `<td class="num"><b>${money(r.soldValue)}</b>${delta(r.soldValue, r.prevValue, hasPrev)}</td>`, x: (r) => r.soldValue },
+    { key: "profit", label: "الربح", cell: (r) => `<td class="num ${r.profit < 0 ? "neg" : ""}">${money(r.profit)}${r.soldValue ? `<div class="sub">${NF.format(Math.round(r.profit / r.soldValue * 1000) / 10)}%</div>` : ""}</td>`, x: (r) => r.profit },
+    { key: "buyValue", label: "كلفة المشتريات", cell: (r) => `<td class="num">${money(r.buyValue)}</td>`, x: (r) => r.buyValue },
+    { key: "share", label: "من المبيعات", cell: (r) => `<td class="num">${pctOf(r.soldValue, t.soldValue)}</td>`, x: (r) => (t.soldValue ? r.soldValue / t.soldValue : 0) },
+  ];
+  const sort = cols.some((c) => c.key === p.get("sort")) ? p.get("sort") : "soldValue";
+  const dir = p.get("dir") || (sort === "name" ? "asc" : "desc");
+  const val = (r) => (sort === "share" ? r.soldValue : r[sort]);
+  rows.sort((a, b) => { const x = val(a), y = val(b); return (typeof x === "string" ? x.localeCompare(y, "ar") : x - y) * (dir === "asc" ? 1 : -1); });
+  const top = [...rows].filter((r) => r.key !== "0").sort((a, b) => b.soldValue - a.soldValue)[0];
+  const none = now.get("0");
+  showSummary(el, [
+    kpi("قيمة المبيعات", money(t.soldValue), delta(t.soldValue, pt.soldValue, hasPrev)),
+    kpi("الربح", money(t.profit), `<span class="kpi-s">${t.soldValue ? NF.format(Math.round(t.profit / t.soldValue * 1000) / 10) + "% من المبيعات" : ""}</span>`),
+    kpi("كلفة المشتريات", money(t.buyValue), delta(t.buyValue, pt.buyValue, hasPrev, false)),
+    kpi(parent != null ? "تصنيفات فرعية" : "تصنيفات", num(rows.filter((r) => r.key !== "0").length)),
+  ], !mainClasses().length
+    ? `<div class="alert-line a-warn">${icon("layers", 20)}<span>لا توجد تصنيفات بعد — أضفها من «الإعدادات» ثم صنّف المواد من «كل المواد»</span></div>`
+    : none && t.soldValue && none.soldValue / t.soldValue > 0.2 && parent == null
+    ? `<div class="alert-line a-warn">${icon("alert", 20)}<span><b class="fnum">${pctOf(none.soldValue, t.soldValue)}</b> من المبيعات لمواد غير مصنّفة (${num(none.n)} مادة) — صنّفها لتكتمل الصورة</span></div>`
+    : top ? `<div class="alert-line a-ok">${icon("layers", 20)}<span>«${esc(top.name)}» الأعلى مبيعاً: <b class="fnum">${money(top.soldValue)}</b> (${pctOf(top.soldValue, t.soldValue)} من المبيعات)</span></div>` : "");
+  el.querySelector("#notes").innerHTML = [
+    !hasPrev ? `<div class="card-note n-hint">${icon("info", 18)}<span>لا توجد بيانات كافية للفترة السابقة (${fmtDate(prev.from)} – ${fmtDate(prev.to)})، لذلك لا تظهر المقارنة بها.</span></div>` : "",
+    `<div class="card-note n-hint">${icon("info", 18)}<span>اضغط اسم التصنيف لترى ما بداخله. التصنيفات تُدار من «الإعدادات».</span></div>`,
+  ].join("");
+  el._export = { mode: "classes", cols, items: rows, per };
+  const storeName = store === "" ? "كل المخازن" : state.data.stores.find((s) => String(s.code) === store)?.name || "";
+  el.querySelector("#count").textContent = NF.format(rows.length);
+  el.querySelector("#tbl-title").textContent = parent != null ? `داخل «${classById(parent).name}»` : "المبيعات والمشتريات حسب التصنيف";
+  el.querySelector(".printtitle").textContent = `البيع والشراء — حسب التصنيف${parent != null ? " — " + classById(parent).name : ""} — ${storeName} — ${fmtDate(per.from)} إلى ${fmtDate(per.to)}`;
+  el.querySelector(".tablewrap").innerHTML = rows.length ? `<table><thead><tr><th class="rank" aria-label="الترتيب">#</th>${cols.map((c) =>
+      `<th data-key="${c.key}" class="${c.key === sort ? "sorted " + dir : ""}" aria-sort="${c.key === sort ? (dir === "asc" ? "ascending" : "descending") : "none"}"><button type="button" class="th-sort">${c.label}</button></th>`).join("")}</tr></thead>
+    <tbody>${rows.map((r, i) => `<tr><td class="rank">${i + 1}</td>${cols.map((c) => c.cell(r)).join("")}</tr>`).join("")}</tbody></table>`
+    : `<div class="empty">${icon("layers", 32)}لا توجد حركة في هذه الفترة</div>`;
+  el.querySelectorAll(".tablewrap th[data-key]").forEach((th) => th.querySelector(".th-sort").onclick = () => {
+    const pp = params(); const k = th.dataset.key;
+    pp.set("dir", k === sort ? (dir === "asc" ? "desc" : "asc") : (k === "name" ? "asc" : "desc"));
+    pp.set("sort", k); setParams(pp); draw(el);
   });
 }
 
@@ -367,6 +445,7 @@ function render(el) {
         <div class="trade-row">
           <label class="trade-sel">المخزن <select id="t-store"><option value="">كل المخازن</option>${stores.map((s) => `<option value="${s.code}">${esc(s.name)}</option>`).join("")}</select></label>
           <label class="trade-sel" id="t-user-l">المستخدم <select id="t-user"><option value="">كل المستخدمين</option></select></label>
+          <label class="trade-sel" id="t-cls-l">التصنيف <select id="t-cls"></select></label>
           <label class="trade-sel" id="t-sup-l">المورد <select id="t-sup"><option value="">كل الموردين</option>${state.suppliers.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join("")}<option value="none">بدون مورد</option></select></label>
           <div class="pills" id="verdicts" role="group" aria-label="الحكم" hidden>
             <button type="button" class="pill" data-v="">الكل</button>${Object.entries(VERDICT).map(([k, v]) => `<button type="button" class="pill" data-v="${k}">${v.label}</button>`).join("")}</div>
@@ -396,10 +475,17 @@ function render(el) {
   el.querySelector("#t-from").onchange = dates; el.querySelector("#t-to").onchange = dates;
   el.querySelector("#t-store").onchange = (e) => set("store", e.target.value);
   el.querySelector("#t-sup").onchange = (e) => set("sup", e.target.value);
+  el.querySelector("#t-cls").onchange = (e) => set("cls", e.target.value);
   el.querySelector("#t-user").onchange = (e) => set("user", e.target.value);
   el.querySelector("#verdicts").onclick = (e) => { const b = e.target.closest("[data-v]"); if (b) set("v", b.dataset.v); };
   el.querySelector(".tablewrap").onclick = (e) => {
     const u = e.target.closest("[data-user]"); if (u) return set("mode", "sales", { user: u.dataset.user, sort: null, dir: null, q: null });
+    const c = e.target.closest("[data-cls]");
+    if (c) {   // a main class opens its sub-classes; a sub-class (or «غير مصنّفة») opens its items
+      const k = c.dataset.cls, id = k.startsWith("m") ? k.slice(1) : k;
+      const isMain = k !== "0" && !k.startsWith("m") && classById(Number(k))?.parent_id == null && subClasses(Number(k)).length;
+      return isMain ? set("cls", id, { sort: null, dir: null, q: null }) : set("mode", "sales", { cls: id, sort: null, dir: null, q: null });
+    }
     const b = e.target.closest("[data-open]"); if (b) openItem(el, Number(b.dataset.open));
   };
   const q = el.querySelector("#q"); q.value = params().get("q") || "";
@@ -421,4 +507,5 @@ export default {
   render,
   onData: (el) => { if (!needsReportPass("trade") && el.querySelector("#t-from")) { cache.clear(); draw(el, { fresh: true }); } },
   onParams: (el) => { if (el.querySelector("#t-from")) draw(el); },
+  onClasses: (el) => { if (el.querySelector("#t-from")) draw(el); },
 };

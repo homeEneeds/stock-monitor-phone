@@ -1,10 +1,11 @@
 // قائمة النواقص — the list the user writes to reorder, filtered and sent per supplier (المورد).
 import { state, api, fmt, esc, fmtDate, today, exportXlsx, addShortage, removeShortage, loadShortage, onShortage, toast, STATUS,
-  supplierName, addSupplier, chip } from "./core.js";
+  supplierName, addSupplier, chip, inClass, classOptions, classPath, mainClasses, NO_CLASS } from "./core.js";
 import { icon } from "./icons.js";
 
 const NONE = "none";
 let supFilter = "";   // "" = all suppliers, NONE = entries without a supplier, else a supplier id (as text)
+let clsFilter = "";   // "" = all classes, NO_CLASS = unclassified, else a class id (a main class includes its sub-classes)
 
 const supKey = (s) => (s.supplier_id == null ? NONE : String(s.supplier_id));
 const supLabel = (id) => (id == null ? "بدون مورد" : supplierName(id) || "بدون مورد");
@@ -17,12 +18,13 @@ function allEntries() {
 function entries() {
   const order = (s) => (s.supplier_id == null ? "￿" : supplierName(s.supplier_id));
   return allEntries()
-    .filter(({ s }) => !supFilter || supKey(s) === supFilter)
+    .filter(({ s }) => (!supFilter || supKey(s) === supFilter) && inClass(s.code, clsFilter))
     .map((x, i) => ({ ...x, i }))
     .sort((a, b) => order(a.s).localeCompare(order(b.s), "ar") || a.i - b.i);
 }
 const grouped = () => allEntries().some(({ s }) => s.supplier_id != null);
-const filterTitle = () => (supFilter ? ` — ${supFilter === NONE ? "بدون مورد" : supplierName(Number(supFilter))}` : "");
+const filterTitle = () => (supFilter ? ` — ${supFilter === NONE ? "بدون مورد" : supplierName(Number(supFilter))}` : "")
+  + (clsFilter ? ` — ${clsFilter === NO_CLASS ? "غير مصنّفة" : classPath(Number(clsFilter))}` : "");
 
 function asText() {
   const lines = [];
@@ -68,6 +70,8 @@ function supSelect(s) {
 
 function draw(el) {
   supBar(el);
+  const cs = el.querySelector("#s-cls");
+  if (cs) { cs.innerHTML = classOptions(clsFilter, { all: "كل التصنيفات" }); cs.value = clsFilter; el.querySelector("#s-cls-l").hidden = !mainClasses().length; }
   const empty = state.shortage.size === 0;   // nothing to copy, print, export or clear
   for (const id of ["copy", "print", "xlsx", "clear"]) { const b = el.querySelector("#" + id); if (b) b.disabled = empty; }
   const list = entries();
@@ -89,7 +93,7 @@ function draw(el) {
         <button class="rm icon-btn" data-rm="${r.code}" title="إزالة من القائمة" aria-label="إزالة من القائمة">${icon("x", 18)}</button>
       </div>
     </div>`).join("")
-    : `<div class="empty">${icon("list", 32)}<p>${supFilter ? "لا توجد مواد لهذا المورد في القائمة." : "القائمة فارغة — أضف مواد من شاشة المخازن."}</p></div>`;
+    : `<div class="empty">${icon("list", 32)}<p>${supFilter || clsFilter ? "لا توجد مواد تطابق الفلتر في القائمة." : "القائمة فارغة — أضف مواد من شاشة المخازن."}</p></div>`;
   el.querySelector(".printlist").innerHTML = `<h2>النواقص${esc(filterTitle())} — ${fmtDate(today())}</h2>
     <table><thead><tr><th>#</th><th>المادة</th><th>الكمية</th><th>ملاحظة</th><th>المورد</th><th>الموجود الآن</th></tr></thead><tbody>
     ${list.map(({ s, r }, i) => `<tr><td>${i + 1}</td><td>${esc(r.name)}</td><td>${s.qty ?? ""}</td><td>${esc(s.note)}</td><td>${esc(s.supplier_id == null ? "" : supplierName(s.supplier_id))}</td><td>${fmt(r.total)}</td></tr>`).join("")}</tbody></table>`;
@@ -111,6 +115,7 @@ function render(el) {
             <div class="sum-total"><span class="n" id="tot">0</span><span>مادة في القائمة</span></div>
             <h3 class="side-label" id="supfl">المورد</h3>
             <div class="supbar" role="group" aria-labelledby="supfl"></div>
+            <label class="trade-sel" id="s-cls-l" hidden>التصنيف <select id="s-cls"></select></label>
             <div class="short-actions">
               <button class="primary" id="sugg">${icon("plus", 18)}<span>أضف النافدة والقريبة من النفاد</span></button>
               <button id="copy">${icon("copy", 18)}<span>نسخ للواتساب</span></button>
@@ -147,6 +152,7 @@ function render(el) {
     await api("/api/shortage", { method: "DELETE" });
     await loadShortage();
   };
+  el.querySelector("#s-cls").onchange = (e) => { clsFilter = e.target.value; draw(el); };
   el.querySelector(".supbar").onclick = (e) => {
     const b = e.target.closest("[data-supf]"); if (!b) return;
     supFilter = b.dataset.supf; draw(el);
@@ -171,4 +177,4 @@ function render(el) {
   draw(el);
 }
 
-export default { render, onData: (el) => draw(el) };
+export default { render, onData: (el) => draw(el), onClasses: (el) => { if (el.querySelector("#s-cls")) draw(el); } };
